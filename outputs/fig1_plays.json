@@ -1,30 +1,38 @@
 {
-  "escape_play": {
-    "match_id": 1925299,
-    "player_name": "J. O'Shea",
-    "team_name": "Brisbane FC",
-    "opp_team_name": "Perth Glory",
-    "period": 2,
-    "minute": 74,
-    "second": 35,
-    "x_retain": 0.35801930364698986,
-    "voronoi_escape_area": 32.07037378936237,
-    "max_free_exit_sector_deg": 101.2214569174015,
-    "closing_speed_1": 3.74716394860725,
-    "net_action_epv": 0.0089
+  "high_escape_play": {
+    "match_id": 2010085,
+    "player_name": "S. Souprayen",
+    "team_name": "Melbourne City",
+    "opp_team_name": "CC Mariners",
+    "period": 1,
+    "minute": 27,
+    "second": 27,
+    "pressure_band": "medium_pressure",
+    "x_retain": 0.8912648424681592,
+    "voronoi_escape_area": 235.7945372567899,
+    "max_free_exit_sector_deg": 305.56247408712744,
+    "closer1_name": "A. Kuol",
+    "closer1_dist_m": 3.2794830232773586,
+    "closing_speed_1": 6.647779982433467,
+    "ball_arrival_speed": 4.4087331210098295,
+    "net_action_epv": 0.0086
   },
-  "turnover_play": {
-    "match_id": 1927964,
-    "player_name": "D. Scicluna",
-    "team_name": "Western Sydney",
-    "opp_team_name": "Wellington P FC",
+  "low_squeeze_play": {
+    "match_id": 2007721,
+    "player_name": "N. Moreno",
+    "team_name": "Auckland FC",
+    "opp_team_name": "CC Mariners",
     "period": 2,
-    "minute": 56,
-    "second": 45,
-    "x_retain": 0.07492705319221554,
-    "voronoi_escape_area": 31.94202224355294,
-    "max_free_exit_sector_deg": 124.89643530061767,
-    "closing_speed_1": 5.539431432129956,
-    "net_action_epv": -0.005
+    "minute": 46,
+    "second": 37,
+    "pressure_band": "high_pressure",
+    "x_retain": 0.2723385790136161,
+    "voronoi_escape_area": 60.173374051337845,
+    "max_free_exit_sector_deg": 196.1176609441924,
+    "closer1_name": "H. Eames",
+    "closer1_dist_m": 1.8391374104647538,
+    "closing_speed_1": 2.748635924668233,
+    "ball_arrival_speed": 11.660541590231334,
+    "net_action_epv": -0.002
   }
 }

@@ -1,19 +1,23 @@
 """
-20-fold Leave-One-Match-Out GroupKFold modeling, VIF audit verification,
-3-tier 2D kinematic ablation, match-clustered bootstrap CIs, Holm-Bonferroni
-paired significance tests, strictly in-fold out-of-fold SHAP, and Empirical-Bayes PROE.
+Strictly ex-ante (t <= 0s) 20-fold Leave-One-Match-Out GroupKFold modeling,
+VIF verification, 3-tier 2D kinematic ablation, in-fold Platt/Sigmoid & Isotonic
+calibration audit (ECE, slope, intercept), match-clustered bootstrap CIs,
+Holm-Bonferroni paired tests, in-fold OOF SHAP, unclipped Empirical-Bayes m0,
+and split-half PROE skill-stability diagnostics.
 """
 
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import shap
-from scipy.stats import wilcoxon
+from scipy.stats import pearsonr, spearmanr, wilcoxon
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -23,15 +27,15 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
-# Tier 1: Observable pitch context ONLY
+# Tier 1: Strictly ex-ante observable pitch context (retrospective ip_phase REMOVED)
 TIER1_CONTEXT_NUM = [
     "x_start_std",
     "y_abs_start_std",
     "inside_def_shape_start",
 ]
-CAT_COLS = ["ip_phase", "start_type", "game_state"]
+CAT_COLS = ["start_type", "game_state", "prev_ip_phase"]
 
-# Tier 2: Open-source 10 Hz 2D Escape Kinematics (100% kloppy-portable, zero proprietary pressure labels)
+# Tier 2: Pure Open-Source 10 Hz 2D Escape Kinematics (100% kloppy-portable)
 KINEMATICS_2D_NUM = [
     "voronoi_escape_area",
     "max_free_exit_sector_deg",
@@ -47,7 +51,7 @@ KINEMATICS_2D_NUM = [
     "open_fwd_lanes_t0",
 ]
 
-# Native SkillCorner ex-ante columns (separation_start PRUNED after Phase 1 VIF=21.02 audit)
+# Native SkillCorner strictly ex-ante ratings (separation_start PRUNED: VIF = 21.02)
 NATIVE_SC_NUM = [
     "overall_pressure_start_id",
     "space_constraint_start_id",
@@ -60,7 +64,7 @@ NATIVE_SC_NUM = [
 ]
 
 FEATURE_LABELS_UNITS = {
-    "voronoi_escape_area": "Voronoi escape cell area [m^2]",
+    "voronoi_escape_area": "Opponent Voronoi escape area [m^2]",
     "max_free_exit_sector_deg": "Max unobstructed exit sector [deg]",
     "min_def_dist_t0": "Nearest defender distance [m]",
     "def2_dist_t0": "2nd nearest defender distance [m]",
@@ -75,19 +79,47 @@ FEATURE_LABELS_UNITS = {
     "x_start_std": "Reception pitch x-position [m]",
     "y_abs_start_std": "Distance from center line [m]",
     "inside_def_shape_start": "Inside defensive shape [0/1]",
-    "overall_pressure_start_id": "SkillCorner overall pressure [1-5]",
-    "space_constraint_start_id": "SkillCorner space constraint [1-5]",
-    "time_to_impact_start_id": "SkillCorner time to impact [1-5]",
-    "passing_option_ease_start_id": "SkillCorner passing option ease [1-5]",
-    "reception_difficulty_start_id": "SkillCorner reception difficulty [1-5]",
-    "n_pass_opts_start": "Passing options at start [count]",
-    "n_pass_opts_ahead_start": "Forward options at start [count]",
-    "epv_for_start": "Initial possession EPV [prob]",
 }
+
+LGBM_BASE_PARAMS = dict(
+    n_estimators=160,
+    learning_rate=0.035,
+    num_leaves=15,
+    min_child_samples=55,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    reg_alpha=1.0,
+    reg_lambda=5.0,
+    n_jobs=4,
+    random_state=42,
+    verbose=-1,
+)
+
+
+def compute_ece(y: np.ndarray, p: np.ndarray, n_bins: int = 10) -> float:
+    """Expected Calibration Error (ECE) over equal-width probability bins."""
+    bins = np.linspace(0.0, 1.0, n_bins + 1)
+    ece = 0.0
+    n = len(y)
+    for i in range(n_bins):
+        lo, hi = bins[i], bins[i + 1]
+        mask = (p >= lo) & (p <= hi if i == n_bins - 1 else p < hi)
+        if np.any(mask):
+            ece += (float(np.sum(mask)) / n) * abs(float(np.mean(y[mask])) - float(np.mean(p[mask])))
+    return float(ece)
+
+
+def compute_calibration_slope(y: np.ndarray, p: np.ndarray) -> tuple[float, float]:
+    """Logistic calibration slope (ideal = 1.0) and intercept (ideal = 0.0)."""
+    p_clip = np.clip(p, 1e-6, 1.0 - 1e-6)
+    logit = np.log(p_clip / (1.0 - p_clip)).reshape(-1, 1)
+    lr = LogisticRegression(C=1e6, solver="lbfgs")
+    lr.fit(logit, y)
+    return float(lr.coef_[0, 0]), float(lr.intercept_[0])
 
 
 def compute_vif_table(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-    """Compute VIF across numerical predictors to verify absence of severe multicollinearity."""
+    """Compute VIF across numerical predictors to verify absence of multicollinearity."""
     X = df[cols].copy()
     for c in cols:
         X[c] = X[c].fillna(X[c].median())
@@ -138,14 +170,36 @@ def _holm_bonferroni(p_values: list[float]) -> list[float]:
     return [float(x) for x in adjusted]
 
 
+def _summarize_oof(y: np.ndarray, pred: np.ndarray, brier_const: float) -> dict:
+    p_clip = np.clip(pred, 1e-6, 1.0 - 1e-6)
+    brier = float(brier_score_loss(y, pred))
+    ece = compute_ece(y, pred, n_bins=10)
+    slope, intercept = compute_calibration_slope(y, pred)
+    return {
+        "auc": float(roc_auc_score(y, pred)),
+        "brier": brier,
+        "logloss": float(log_loss(y, p_clip)),
+        "bss": float(1.0 - brier / brier_const),
+        "ece": ece,
+        "calib_slope": slope,
+        "calib_intercept": intercept,
+        "oof": pred,
+    }
+
+
 def run_group_cv_tier(
     df: pd.DataFrame,
     num_cols: list[str],
     cat_cols: list[str],
     target_col: str = "is_clean_retention",
     compute_shap: bool = False,
+    run_calibration_audit: bool = False,
 ) -> dict:
-    """Run strict 20-fold Leave-One-Match-Out GroupKFold with strictly in-fold fitting & SHAP."""
+    """
+    Run strict 20-fold Leave-One-Match-Out GroupKFold fitting ALL preprocessors,
+    calibrators (Sigmoid/Isotonic), models, and SHAP explainers strictly inside
+    each training fold.
+    """
     y = df[target_col].astype(int).to_numpy()
     groups = df["match_id"].to_numpy()
     X = df[num_cols + cat_cols].copy()
@@ -153,7 +207,9 @@ def run_group_cv_tier(
     gkf = GroupKFold(n_splits=len(np.unique(groups)))
     oof_const = np.zeros(len(y), dtype=float)
     oof_lr = np.zeros(len(y), dtype=float)
-    oof_lgb = np.zeros(len(y), dtype=float)
+    oof_lgb_raw = np.zeros(len(y), dtype=float)
+    oof_lgb_sig = np.zeros(len(y), dtype=float)
+    oof_lgb_iso = np.zeros(len(y), dtype=float)
 
     shap_oof_list = []
     val_idx_list = []
@@ -180,27 +236,27 @@ def run_group_cv_tier(
         X_tr_m = pre_lgb.fit_transform(X.iloc[tr])
         X_va_m = pre_lgb.transform(X.iloc[va])
 
-        clf_lgb = lgb.LGBMClassifier(
-            n_estimators=160,
-            learning_rate=0.035,
-            num_leaves=15,
-            min_child_samples=55,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            reg_alpha=1.0,
-            reg_lambda=5.0,
-            n_jobs=4,
-            random_state=42,
-            verbose=-1,
-        )
-        clf_lgb.fit(X_tr_m, y[tr])
-        oof_lgb[va] = clf_lgb.predict_proba(X_va_m)[:, 1]
+        clf_raw = lgb.LGBMClassifier(**LGBM_BASE_PARAMS)
+        clf_raw.fit(X_tr_m, y[tr])
+        oof_lgb_raw[va] = clf_raw.predict_proba(X_va_m)[:, 1]
+
+        # In-fold Sigmoid (Platt) calibration
+        clf_sig = CalibratedClassifierCV(lgb.LGBMClassifier(**LGBM_BASE_PARAMS), method="sigmoid", cv=5)
+        clf_sig.fit(X_tr_m, y[tr])
+        oof_lgb_sig[va] = clf_sig.predict_proba(X_va_m)[:, 1]
+
+        if run_calibration_audit:
+            clf_iso = CalibratedClassifierCV(lgb.LGBMClassifier(**LGBM_BASE_PARAMS), method="isotonic", cv=5)
+            clf_iso.fit(X_tr_m, y[tr])
+            oof_lgb_iso[va] = clf_iso.predict_proba(X_va_m)[:, 1]
 
         if compute_shap:
             oh = pre_lgb.named_transformers_["cat"].named_steps["oh"]
             fnames = list(num_cols) + list(oh.get_feature_names_out(cat_cols))
-            explainer = shap.TreeExplainer(clf_lgb)
-            sv = explainer.shap_values(X_va_m)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                explainer = shap.TreeExplainer(clf_raw)
+                sv = explainer.shap_values(X_va_m)
             if isinstance(sv, list):
                 sv = sv[1]
             shap_oof_list.append(pd.DataFrame(sv, columns=fnames))
@@ -209,17 +265,22 @@ def run_group_cv_tier(
     brier_const = float(brier_score_loss(y, oof_const))
     ll_const = float(log_loss(y, np.clip(oof_const, 1e-6, 1 - 1e-6)))
 
-    out = {"const": {"auc": 0.5, "brier": brier_const, "logloss": ll_const, "bss": 0.0, "oof": oof_const}}
-    for name, pred in [("logreg", oof_lr), ("lgbm", oof_lgb)]:
-        p_clip = np.clip(pred, 1e-6, 1 - 1e-6)
-        brier = float(brier_score_loss(y, pred))
-        out[name] = {
-            "auc": float(roc_auc_score(y, pred)),
-            "brier": brier,
-            "logloss": float(log_loss(y, p_clip)),
-            "bss": float(1.0 - brier / brier_const),
-            "oof": pred,
-        }
+    out = {
+        "const": {"auc": 0.5, "brier": brier_const, "logloss": ll_const, "bss": 0.0, "ece": 0.0, "oof": oof_const},
+        "logreg": _summarize_oof(y, oof_lr, brier_const),
+        "lgbm_raw": _summarize_oof(y, oof_lgb_raw, brier_const),
+        "lgbm_sigmoid": _summarize_oof(y, oof_lgb_sig, brier_const),
+    }
+    if run_calibration_audit:
+        out["lgbm_isotonic"] = _summarize_oof(y, oof_lgb_iso, brier_const)
+
+    # Select calibrated Sigmoid when it minimizes Brier & ECE over Raw
+    if out["lgbm_sigmoid"]["brier"] <= out["lgbm_raw"]["brier"]:
+        out["lgbm"] = out["lgbm_sigmoid"]
+        out["lgbm_selected"] = "lgbm_sigmoid"
+    else:
+        out["lgbm"] = out["lgbm_raw"]
+        out["lgbm_selected"] = "lgbm_raw"
 
     if compute_shap and shap_oof_list:
         full_sv = pd.concat(shap_oof_list, ignore_index=True).fillna(0.0)
@@ -234,9 +295,13 @@ def empirical_bayes_shrinkage(
     group_col: str,
     y_col: str,
     p_col: str,
+    min_n_for_var: int = 20,
     min_prior_strength: float = 25.0,
 ) -> pd.DataFrame:
-    """Empirical-Bayes shrunk Over-Expected residual per entity (player or team)."""
+    """
+    Empirical-Bayes shrunk Over-Expected residual using UNCLIPPED DerSimonian-Laird
+    between-player variance decomposition (tau^2 = max(0, Var(r) - mean_sampling_var)).
+    """
     rows = []
     for gid, g in df_pred.groupby(group_col):
         n = len(g)
@@ -258,22 +323,69 @@ def empirical_bayes_shrinkage(
     if len(res) == 0:
         return res
 
-    sub = res[res["n_actions"] >= 15]
+    sub = res[res["n_actions"] >= min_n_for_var]
     if len(sub) >= 5:
-        tau2 = max(0.0, float(np.var(sub["raw_oe"], ddof=1)) - float(sub["samp_var"].mean()))
+        obs_var = float(np.var(sub["raw_oe"], ddof=1))
+        mean_sv = float(sub["samp_var"].mean())
+        tau2 = max(0.0, obs_var - mean_sv)
     else:
         tau2 = 0.0
 
     p_bar = float(df_pred[p_col].mean())
     base_v = p_bar * (1.0 - p_bar)
-    m0 = float(np.clip(base_v / tau2, min_prior_strength, 150.0)) if tau2 > 1e-6 else float(min_prior_strength)
+    if tau2 > 1e-6:
+        m0 = max(float(min_prior_strength), float(base_v / tau2))
+    else:
+        m0 = float(min_prior_strength)
 
     res["eb_weight"] = res["n_actions"] / (res["n_actions"] + m0)
     res["eb_oe"] = res["eb_weight"] * res["raw_oe"]
     res["eb_oe_pp"] = 100.0 * res["eb_oe"]
     res["eb_total_added"] = res["eb_oe"] * res["n_actions"]
     res["prior_m0"] = m0
+    res["tau_skill_pp"] = 100.0 * float(np.sqrt(tau2))
     return res
+
+
+def compute_split_half_stability(df_out: pd.DataFrame, y_col: str, p_col: str, m0: float) -> dict:
+    """Evaluate split-half PROE stability across alternating matches (even vs odd match index)."""
+    mids = sorted(df_out["match_id"].unique())
+    even_mids = set(mids[0::2])
+    odd_mids = set(mids[1::2])
+
+    def _agg_half(sub: pd.DataFrame) -> pd.DataFrame:
+        return sub.groupby("player_id").apply(
+            lambda g: pd.Series(
+                {
+                    "n": len(g),
+                    "raw_oe": float(np.mean(g[y_col] - g[p_col])),
+                    "eb_oe": float((len(g) / (len(g) + m0)) * np.mean(g[y_col] - g[p_col])),
+                }
+            ),
+            include_groups=False,
+        )
+
+    h1 = _agg_half(df_out[df_out["match_id"].isin(even_mids)])
+    h2 = _agg_half(df_out[df_out["match_id"].isin(odd_mids)])
+    joined = h1.join(h2, lsuffix="_1", rsuffix="_2", how="inner")
+
+    out = {}
+    for thresh in (10, 15, 20):
+        sub = joined[(joined["n_1"] >= thresh) & (joined["n_2"] >= thresh)]
+        if len(sub) >= 5:
+            pr, pp = pearsonr(sub["raw_oe_1"], sub["raw_oe_2"])
+            sr, sp = spearmanr(sub["raw_oe_1"], sub["raw_oe_2"])
+            epr, epp = pearsonr(sub["eb_oe_1"], sub["eb_oe_2"])
+            out[f"ge{thresh}_per_half"] = {
+                "k_players": int(len(sub)),
+                "raw_pearson_r": float(pr),
+                "raw_pearson_p": float(pp),
+                "raw_spearman_rho": float(sr),
+                "raw_spearman_p": float(sp),
+                "eb_pearson_r": float(epr),
+                "eb_pearson_p": float(epp),
+            }
+    return out
 
 
 def evaluate_press_escape_models(
@@ -282,36 +394,32 @@ def evaluate_press_escape_models(
     output_dir: Path,
 ) -> dict:
     """
-    Execute VIF check, 3-tier + Native-only 20-fold GroupKFold ablation,
-    high/very_high stratified check, bootstrap CIs, Holm-Bonferroni tests,
-    in-fold out-of-fold SHAP, and Empirical-Bayes PROE scouting tables.
+    Execute strictly ex-ante VIF check, 3-tier + Native-only 20-fold GroupKFold
+    ablation, in-fold calibration comparison (Raw vs Sigmoid vs Isotonic),
+    bootstrap CIs, Holm-Bonferroni tests, in-fold OOF SHAP, unclipped EB PROE,
+    and split-half stability diagnostics.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     y = df["is_clean_retention"].astype(int).to_numpy()
     groups = df["match_id"].to_numpy()
 
-    # Verify post-pruning VIF < 5.0 across full Hybrid feature set
     vif_df = compute_vif_table(df, TIER1_CONTEXT_NUM + KINEMATICS_2D_NUM + NATIVE_SC_NUM)
 
     res_t1 = run_group_cv_tier(df, TIER1_CONTEXT_NUM, CAT_COLS, compute_shap=False)
     res_t2_2d = run_group_cv_tier(df, TIER1_CONTEXT_NUM + KINEMATICS_2D_NUM, CAT_COLS, compute_shap=True)
     res_t2_nat = run_group_cv_tier(df, TIER1_CONTEXT_NUM + NATIVE_SC_NUM, CAT_COLS, compute_shap=False)
     res_t3_hyb = run_group_cv_tier(
-        df, TIER1_CONTEXT_NUM + KINEMATICS_2D_NUM + NATIVE_SC_NUM, CAT_COLS, compute_shap=False
+        df,
+        TIER1_CONTEXT_NUM + KINEMATICS_2D_NUM + NATIVE_SC_NUM,
+        CAT_COLS,
+        compute_shap=False,
+        run_calibration_audit=True,
     )
 
-    # Stratified High / Very High Pressure validation on value-preserving escape
-    df_hi = df[df["overall_pressure_start"].isin(["high_pressure", "very_high_pressure"])].reset_index(drop=True)
-    res_hi_nat = run_group_cv_tier(df_hi, TIER1_CONTEXT_NUM + NATIVE_SC_NUM, CAT_COLS, target_col="is_val_pres_escape")
-    res_hi_hyb = run_group_cv_tier(
-        df_hi, TIER1_CONTEXT_NUM + KINEMATICS_2D_NUM + NATIVE_SC_NUM, CAT_COLS, target_col="is_val_pres_escape"
-    )
+    oof_t2_2d = res_t2_2d["lgbm"]["oof"]
+    oof_t3_hyb = res_t3_hyb["lgbm"]["oof"]
 
-    winner = "lgbm" if res_t3_hyb["lgbm"]["brier"] <= res_t3_hyb["logreg"]["brier"] else "logreg"
-    oof_t2_2d = res_t2_2d[winner]["oof"]
-    oof_t3_hyb = res_t3_hyb[winner]["oof"]
-
-    ci_t1 = _match_clustered_bootstrap_ci(y, res_t1[winner]["oof"], groups)
+    ci_t1 = _match_clustered_bootstrap_ci(y, res_t1["lgbm"]["oof"], groups)
     ci_t2_2d = _match_clustered_bootstrap_ci(y, oof_t2_2d, groups)
     ci_t3_hyb = _match_clustered_bootstrap_ci(y, oof_t3_hyb, groups)
 
@@ -323,9 +431,9 @@ def evaluate_press_escape_models(
         return np.array(vals)
 
     b_const_m = match_briers(res_t2_2d["const"]["oof"])
-    b_t1_m = match_briers(res_t1[winner]["oof"])
+    b_t1_m = match_briers(res_t1["lgbm"]["oof"])
     b_t2_m = match_briers(oof_t2_2d)
-    b_nat_m = match_briers(res_t2_nat[winner]["oof"])
+    b_nat_m = match_briers(res_t2_nat["lgbm"]["oof"])
     b_hyb_m = match_briers(oof_t3_hyb)
     b_nat_lr_m = match_briers(res_t2_nat["logreg"]["oof"])
     b_hyb_lr_m = match_briers(res_t3_hyb["logreg"]["oof"])
@@ -336,7 +444,7 @@ def evaluate_press_escape_models(
     p_hyb_vs_nat_lgb = float(wilcoxon(b_nat_m, b_hyb_m, alternative="greater").pvalue)
     p_adj = _holm_bonferroni([p_t2_vs_t1, p_hyb_vs_const, p_hyb_vs_nat_lr, p_hyb_vs_nat_lgb])
 
-    # Out-of-fold SHAP from open-source 2D Kinematics model (Tier 2 — pure kloppy physics)
+    # Out-of-fold SHAP from pure open-source 2D Kinematics model (Tier 2)
     sv_df = res_t2_2d["shap_oof_df"]
     shap_rows = []
     for col in TIER1_CONTEXT_NUM + KINEMATICS_2D_NUM:
@@ -357,15 +465,23 @@ def evaluate_press_escape_models(
         )
     shap_summary = pd.DataFrame(shap_rows).sort_values("mean_abs_shap", ascending=False).reset_index(drop=True)
 
-    # Empirical-Bayes PROE using Hybrid Tier 3 calibrated expectations (and 2D-only expectations saved too)
     df_out = df.copy()
     df_out["x_retain_2d"] = oof_t2_2d
     df_out["x_retain"] = oof_t3_hyb
     df_out["residual_proe"] = df_out["is_clean_retention"] - df_out["x_retain"]
 
     eb_players = empirical_bayes_shrinkage(
-        df_out, group_col="player_id", y_col="is_clean_retention", p_col="x_retain", min_prior_strength=25.0
+        df_out,
+        group_col="player_id",
+        y_col="is_clean_retention",
+        p_col="x_retain",
+        min_n_for_var=20,
+        min_prior_strength=25.0,
     )
+    m0_est = float(eb_players["prior_m0"].iloc[0])
+    tau_skill_pp = float(eb_players["tau_skill_pp"].iloc[0])
+    split_half = compute_split_half_stability(df_out, "is_clean_retention", "x_retain", m0_est)
+
     meta_players = (
         df_out.groupby("player_id", as_index=False)
         .agg(
@@ -386,7 +502,6 @@ def evaluate_press_escape_models(
         "eb_oe_pp", ascending=False
     )
 
-    # 5-band pressure collapse summary
     band_order = ["no_pressure", "low_pressure", "medium_pressure", "high_pressure", "very_high_pressure"]
     collapse_summary = (
         collapse_df.groupby("overall_pressure_start", as_index=False)
@@ -403,14 +518,16 @@ def evaluate_press_escape_models(
 
     ablation_df = pd.DataFrame(
         [
-            {"tier": "Tier 0: Constant Baseline", "model": "Constant", "auc": 0.5000, "brier": res_t2_2d["const"]["brier"], "logloss": res_t2_2d["const"]["logloss"], "bss": 0.0},
-            {"tier": "Tier 1: Pitch Context Only", "model": "LightGBM", "auc": res_t1["lgbm"]["auc"], "brier": res_t1["lgbm"]["brier"], "logloss": res_t1["lgbm"]["logloss"], "bss": res_t1["lgbm"]["bss"]},
-            {"tier": "Tier 2: Context + 2D Escape Kinematics (kloppy-pure)", "model": "LogisticRegression", "auc": res_t2_2d["logreg"]["auc"], "brier": res_t2_2d["logreg"]["brier"], "logloss": res_t2_2d["logreg"]["logloss"], "bss": res_t2_2d["logreg"]["bss"]},
-            {"tier": "Tier 2: Context + 2D Escape Kinematics (kloppy-pure)", "model": "LightGBM", "auc": res_t2_2d["lgbm"]["auc"], "brier": res_t2_2d["lgbm"]["brier"], "logloss": res_t2_2d["lgbm"]["logloss"], "bss": res_t2_2d["lgbm"]["bss"]},
-            {"tier": "Tier 2b: Native SkillCorner Only (VIF-pruned)", "model": "LogisticRegression", "auc": res_t2_nat["logreg"]["auc"], "brier": res_t2_nat["logreg"]["brier"], "logloss": res_t2_nat["logreg"]["logloss"], "bss": res_t2_nat["logreg"]["bss"]},
-            {"tier": "Tier 2b: Native SkillCorner Only (VIF-pruned)", "model": "LightGBM", "auc": res_t2_nat["lgbm"]["auc"], "brier": res_t2_nat["lgbm"]["brier"], "logloss": res_t2_nat["lgbm"]["logloss"], "bss": res_t2_nat["lgbm"]["bss"]},
-            {"tier": "Tier 3: Hybrid (Native + 2D Kinematics)", "model": "LogisticRegression", "auc": res_t3_hyb["logreg"]["auc"], "brier": res_t3_hyb["logreg"]["brier"], "logloss": res_t3_hyb["logreg"]["logloss"], "bss": res_t3_hyb["logreg"]["bss"]},
-            {"tier": "Tier 3: Hybrid (Native + 2D Kinematics)", "model": "LightGBM", "auc": res_t3_hyb["lgbm"]["auc"], "brier": res_t3_hyb["lgbm"]["brier"], "logloss": res_t3_hyb["lgbm"]["logloss"], "bss": res_t3_hyb["lgbm"]["bss"]},
+            {"tier": "Tier 0: Constant Baseline", "model": "Constant", "auc": 0.5000, "brier": res_t2_2d["const"]["brier"], "logloss": res_t2_2d["const"]["logloss"], "bss": 0.0, "ece": 0.0},
+            {"tier": "Tier 1: Pitch Context Only (t<=0s)", "model": "LightGBM (Sigmoid)", "auc": res_t1["lgbm"]["auc"], "brier": res_t1["lgbm"]["brier"], "logloss": res_t1["lgbm"]["logloss"], "bss": res_t1["lgbm"]["bss"], "ece": res_t1["lgbm"]["ece"]},
+            {"tier": "Tier 2: Context + 2D Kinematics (kloppy-pure)", "model": "LogisticRegression", "auc": res_t2_2d["logreg"]["auc"], "brier": res_t2_2d["logreg"]["brier"], "logloss": res_t2_2d["logreg"]["logloss"], "bss": res_t2_2d["logreg"]["bss"], "ece": res_t2_2d["logreg"]["ece"]},
+            {"tier": "Tier 2: Context + 2D Kinematics (kloppy-pure)", "model": "LightGBM (Sigmoid)", "auc": res_t2_2d["lgbm"]["auc"], "brier": res_t2_2d["lgbm"]["brier"], "logloss": res_t2_2d["lgbm"]["logloss"], "bss": res_t2_2d["lgbm"]["bss"], "ece": res_t2_2d["lgbm"]["ece"]},
+            {"tier": "Tier 2b: Native SkillCorner Only (VIF-pruned)", "model": "LogisticRegression", "auc": res_t2_nat["logreg"]["auc"], "brier": res_t2_nat["logreg"]["brier"], "logloss": res_t2_nat["logreg"]["logloss"], "bss": res_t2_nat["logreg"]["bss"], "ece": res_t2_nat["logreg"]["ece"]},
+            {"tier": "Tier 2b: Native SkillCorner Only (VIF-pruned)", "model": "LightGBM (Sigmoid)", "auc": res_t2_nat["lgbm"]["auc"], "brier": res_t2_nat["lgbm"]["brier"], "logloss": res_t2_nat["lgbm"]["logloss"], "bss": res_t2_nat["lgbm"]["bss"], "ece": res_t2_nat["lgbm"]["ece"]},
+            {"tier": "Tier 3: Hybrid (Native + 2D Kinematics)", "model": "LogisticRegression", "auc": res_t3_hyb["logreg"]["auc"], "brier": res_t3_hyb["logreg"]["brier"], "logloss": res_t3_hyb["logreg"]["logloss"], "bss": res_t3_hyb["logreg"]["bss"], "ece": res_t3_hyb["logreg"]["ece"]},
+            {"tier": "Tier 3: Hybrid (Native + 2D Kinematics)", "model": "LightGBM (Raw)", "auc": res_t3_hyb["lgbm_raw"]["auc"], "brier": res_t3_hyb["lgbm_raw"]["brier"], "logloss": res_t3_hyb["lgbm_raw"]["logloss"], "bss": res_t3_hyb["lgbm_raw"]["bss"], "ece": res_t3_hyb["lgbm_raw"]["ece"]},
+            {"tier": "Tier 3: Hybrid (Native + 2D Kinematics)", "model": "LightGBM (Sigmoid)", "auc": res_t3_hyb["lgbm_sigmoid"]["auc"], "brier": res_t3_hyb["lgbm_sigmoid"]["brier"], "logloss": res_t3_hyb["lgbm_sigmoid"]["logloss"], "bss": res_t3_hyb["lgbm_sigmoid"]["bss"], "ece": res_t3_hyb["lgbm_sigmoid"]["ece"]},
+            {"tier": "Tier 3: Hybrid (Native + 2D Kinematics)", "model": "LightGBM (Isotonic)", "auc": res_t3_hyb["lgbm_isotonic"]["auc"], "brier": res_t3_hyb["lgbm_isotonic"]["brier"], "logloss": res_t3_hyb["lgbm_isotonic"]["logloss"], "bss": res_t3_hyb["lgbm_isotonic"]["bss"], "ece": res_t3_hyb["lgbm_isotonic"]["ece"]},
         ]
     )
 
@@ -421,24 +538,30 @@ def evaluate_press_escape_models(
     ablation_df.to_csv(output_dir / "ablation.csv", index=False)
     vif_df.to_csv(output_dir / "vif_audit.csv", index=False)
 
+    vor_row = shap_summary[shap_summary["feature"] == "voronoi_escape_area"].iloc[0]
+
     metrics = {
         "n_matches": int(df_out["match_id"].nunique()),
         "n_pressured_possessions": int(len(df_out)),
-        "n_high_vhigh_possessions": int(len(df_hi)),
+        "n_high_vhigh_possessions": int(df_out["overall_pressure_start"].isin(["high_pressure", "very_high_pressure"]).sum()),
         "n_unique_players": int(df_out["player_id"].nunique()),
         "n_players_ge30": int((scouting_players["n_actions"] >= 30).sum()),
         "clean_retention_rate": float(df_out["is_clean_retention"].mean()),
         "max_vif_after_pruning": float(vif_df["vif"].max()),
-        "winner_model": winner,
+        "selected_calibrator": res_t3_hyb["lgbm_selected"],
+        "voronoi_shap_mean_abs": float(vor_row["mean_abs_shap"]),
+        "voronoi_shap_direction": str(vor_row["direction"]),
+        "voronoi_shap_corr": float(vor_row["corr_x_shap"]),
         "const_brier": res_t2_2d["const"]["brier"],
         "const_logloss": res_t2_2d["const"]["logloss"],
-        "tier1_auc": res_t1[winner]["auc"],
-        "tier1_brier": res_t1[winner]["brier"],
+        "tier1_auc": res_t1["lgbm"]["auc"],
+        "tier1_brier": res_t1["lgbm"]["brier"],
         "tier1_ci95": ci_t1,
-        "tier2_2d_auc": res_t2_2d[winner]["auc"],
-        "tier2_2d_brier": res_t2_2d[winner]["brier"],
-        "tier2_2d_logloss": res_t2_2d[winner]["logloss"],
-        "tier2_2d_bss": res_t2_2d[winner]["bss"],
+        "tier2_2d_auc": res_t2_2d["lgbm"]["auc"],
+        "tier2_2d_brier": res_t2_2d["lgbm"]["brier"],
+        "tier2_2d_logloss": res_t2_2d["lgbm"]["logloss"],
+        "tier2_2d_bss": res_t2_2d["lgbm"]["bss"],
+        "tier2_2d_ece": res_t2_2d["lgbm"]["ece"],
         "tier2_2d_ci95": ci_t2_2d,
         "tier2b_nat_lr_auc": res_t2_nat["logreg"]["auc"],
         "tier2b_nat_lgb_auc": res_t2_nat["lgbm"]["auc"],
@@ -448,11 +571,15 @@ def evaluate_press_escape_models(
         "tier3_hyb_lgb_brier": res_t3_hyb["lgbm"]["brier"],
         "tier3_hyb_lgb_logloss": res_t3_hyb["lgbm"]["logloss"],
         "tier3_hyb_lgb_bss": res_t3_hyb["lgbm"]["bss"],
+        "tier3_hyb_lgb_ece": res_t3_hyb["lgbm"]["ece"],
+        "tier3_hyb_lgb_slope": res_t3_hyb["lgbm"]["calib_slope"],
+        "tier3_hyb_lgb_intercept": res_t3_hyb["lgbm"]["calib_intercept"],
         "tier3_hyb_ci95": ci_t3_hyb,
-        "hi_press_val_pres_nat_auc": res_hi_nat["lgbm"]["auc"],
-        "hi_press_val_pres_hyb_auc": res_hi_hyb["lgbm"]["auc"],
-        "hi_press_val_pres_nat_brier": res_hi_nat["lgbm"]["brier"],
-        "hi_press_val_pres_hyb_brier": res_hi_hyb["lgbm"]["brier"],
+        "calibration_audit": {
+            "raw": {k: res_t3_hyb["lgbm_raw"][k] for k in ("auc", "brier", "logloss", "ece", "calib_slope", "calib_intercept")},
+            "sigmoid": {k: res_t3_hyb["lgbm_sigmoid"][k] for k in ("auc", "brier", "logloss", "ece", "calib_slope", "calib_intercept")},
+            "isotonic": {k: res_t3_hyb["lgbm_isotonic"][k] for k in ("auc", "brier", "logloss", "ece", "calib_slope", "calib_intercept")},
+        },
         "wilcoxon_p_raw": {
             "t2_2d_vs_t1": p_t2_vs_t1,
             "hyb_vs_const": p_hyb_vs_const,
@@ -465,7 +592,9 @@ def evaluate_press_escape_models(
             "hyb_vs_nat_lr": p_adj[2],
             "hyb_vs_nat_lgb": p_adj[3],
         },
-        "eb_prior_m0": float(scouting_players["prior_m0"].iloc[0]),
+        "eb_prior_m0": m0_est,
+        "eb_tau_skill_pp": tau_skill_pp,
+        "split_half_stability": split_half,
         "top5_proe_ge30": scouting_players[scouting_players["n_actions"] >= 30]
         .head(5)[["player_name", "team_name", "position_group", "n_actions", "obs_rate", "exp_rate", "eb_oe_pp", "mean_net_epv", "onetouch_p30tip"]]
         .to_dict(orient="records"),

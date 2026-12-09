@@ -29,27 +29,29 @@ def main() -> None:
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[1/3] Extracting strictly ex-ante (t <= 0s) 2D Voronoi & closing kinematics from {data_dir} ...")
+    print(f"[1/3] Extracting strictly ex-ante (t <= 0s) 2D opponent-Voronoi & closing kinematics from {data_dir} ...")
     t1 = time.time()
     df, collapse_df = extract_press_escape_features(data_dir)
     print(f"      Extracted {len(df):,} pressured possessions across {df['match_id'].nunique()} matches in {time.time() - t1:.1f}s.")
 
-    print("[2/3] Running VIF check, 20-fold LOMO GroupKFold ablation, bootstrap CIs, OOF SHAP & EB PROE ...")
+    print("[2/3] Running VIF check, 20-fold LOMO GroupKFold ablation, calibration audit, OOF SHAP & EB PROE ...")
     t2 = time.time()
     results = evaluate_press_escape_models(df, collapse_df, out_dir)
     m = results["metrics"]
-    print(f"      Modeling complete in {time.time() - t2:.1f}s (Max VIF={m['max_vif_after_pruning']:.2f}, winner={m['winner_model']}).")
+    print(f"      Modeling complete in {time.time() - t2:.1f}s (Max VIF={m['max_vif_after_pruning']:.2f}, calibrator={m['selected_calibrator']}).")
     print(f"      Const Brier={m['const_brier']:.5f} | Tier1(Context) AUC={m['tier1_auc']:.4f} | Tier2(2D Pure) AUC={m['tier2_2d_auc']:.4f} Brier={m['tier2_2d_brier']:.5f}")
-    print(f"      Tier2b(Native) AUC={m['tier2b_nat_lgb_auc']:.4f} | Tier3(Hybrid) AUC={m['tier3_hyb_lgb_auc']:.4f} Brier={m['tier3_hyb_lgb_brier']:.5f} BSS={m['tier3_hyb_lgb_bss']*100:.2f}%")
-    print(f"      Holm p(2D Pure vs Context)={m['wilcoxon_p_holm']['t2_2d_vs_t1']:.3e} | Holm p(Hybrid vs Native LR)={m['wilcoxon_p_holm']['hyb_vs_nat_lr']:.3e}")
+    print(f"      Tier2b(Native) AUC={m['tier2b_nat_lgb_auc']:.4f} | Tier3(Hybrid) AUC={m['tier3_hyb_lgb_auc']:.4f} Brier={m['tier3_hyb_lgb_brier']:.5f} BSS={m['tier3_hyb_lgb_bss']*100:.2f}% ECE={m['tier3_hyb_lgb_ece']:.5f} Slope={m['tier3_hyb_lgb_slope']:.3f}")
+    print(f"      Voronoi SHAP: mean|SHAP|={m['voronoi_shap_mean_abs']:.4f} ({m['voronoi_shap_direction']}, corr={m['voronoi_shap_corr']:+.3f}) | EB unclipped m0={m['eb_prior_m0']:.1f}")
+    print(f"      Holm p(2D Pure vs Context)={m['wilcoxon_p_holm']['t2_2d_vs_t1']:.3e} | Holm p(Hybrid vs Native LGB)={m['wilcoxon_p_holm']['hyb_vs_nat_lgb']:.3e}")
 
     print("[3/3] Generating 300 DPI mplsoccer figures ...")
     t3 = time.time()
     fig1_path = out_dir / "fig1_spatial_geometry_pitch.png"
     fig2_path = out_dir / "fig2_model_shap_and_scouting_matrix.png"
     plays_meta = plot_fig1_spatial_geometry(results["df"], data_dir, fig1_path)
-    plot_fig2_shap_and_scouting(results["shap"], results["scouting"], results["collapse"], m, fig2_path)
+    fig2_labels = plot_fig2_shap_and_scouting(results["shap"], results["scouting"], results["collapse"], m, fig2_path)
     (out_dir / "fig1_plays.json").write_text(json.dumps(plays_meta, indent=2), encoding="utf-8")
+    (out_dir / "fig2_labels.json").write_text(json.dumps(fig2_labels, indent=2), encoding="utf-8")
     print(f"      Figures saved in {time.time() - t3:.1f}s.")
 
     for required in [fig1_path, fig2_path, out_dir / "press_escape_features.parquet", out_dir / "scouting_players.parquet", out_dir / "metrics.json"]:

@@ -1,4 +1,4 @@
-"""Unit, geometric-invariant, VIF-hygiene, and anti-leakage test suite for pressescape."""
+"""Unit, geometric-invariant, kloppy-portability, VIF, calibration, and anti-leakage tests for pressescape."""
 
 from __future__ import annotations
 
@@ -17,10 +17,17 @@ from src.data_loader import (
     normalize_tracking_frame,
     scale_to_canonical_pitch,
 )
-from src.model import NATIVE_SC_NUM, empirical_bayes_shrinkage
+from src.model import (
+    CAT_COLS,
+    NATIVE_SC_NUM,
+    compute_calibration_slope,
+    compute_ece,
+    empirical_bayes_shrinkage,
+)
 from src.spatial_features import (
     FORBIDDEN_POST_EVENT_COLS,
     PRUNED_COLLINEAR_COLS,
+    compute_defender_closing_kinematics,
     compute_local_voronoi_polygon,
     compute_max_free_exit_sector,
     compute_open_forward_lanes,
@@ -32,6 +39,7 @@ def test_package_import_or_skip() -> None:
     """Verify package imports cleanly via pytest.importorskip."""
     mod = pytest.importorskip("src")
     assert hasattr(mod, "compute_local_voronoi_polygon")
+    assert hasattr(mod, "compute_defender_closing_kinematics")
 
 
 def test_canonical_pitch_rescaling() -> None:
@@ -77,38 +85,61 @@ def test_consolidate_aggregates_no_double_counting() -> None:
     assert math.isclose(out.loc[0, "psv99"], 29.0, rel_tol=1e-6)
 
 
-def test_voronoi_polygon_exact_area() -> None:
-    """Empty pitch gives 30x30=900 m^2 local box; symmetric defenders halve the cell cleanly."""
+def test_voronoi_polygon_local_radius_exact_area() -> None:
+    """12-gon clipped to R=12m matches exact regular 12-gon area 3*R^2; 4 symmetric opponents yield exact 4x4=16 m^2."""
     carrier = np.array([0.0, 0.0])
-    _, area_free = compute_local_voronoi_polygon(carrier, np.empty((0, 2)), max_radius=15.0)
-    assert math.isclose(area_free, 900.0, abs_tol=1e-5)
+    _, area_free = compute_local_voronoi_polygon(carrier, np.empty((0, 2)), radius=12.0, n_sides=12)
+    # Exact area of regular 12-gon inscribed in circle of radius R is 3 * R^2 = 432.0 m^2
+    assert math.isclose(area_free, 3.0 * 12.0 * 12.0, rel_tol=1e-6)
 
-    # 4 defenders at (+/-4, 0) and (0, +/-4) bound carrier to exact 4x4 = 16 m^2 square
     box_defs = np.array([[4.0, 0.0], [-4.0, 0.0], [0.0, 4.0], [0.0, -4.0]])
-    poly, area_sq = compute_local_voronoi_polygon(carrier, box_defs, max_radius=15.0)
+    poly, area_sq = compute_local_voronoi_polygon(carrier, box_defs, radius=12.0, n_sides=12)
     assert len(poly) == 4
     assert math.isclose(area_sq, 16.0, abs_tol=1e-5)
 
 
 def test_free_exit_sector_geometry() -> None:
-    """Unobstructed center gives 360 deg; defenders narrow the contiguous exit gap."""
+    """Unobstructed center gives 360 deg; two opposite defenders at 3m yield exact 120 deg gap."""
     carrier = np.array([0.0, 0.0])
     deg_free, _, _ = compute_max_free_exit_sector(carrier, np.empty((0, 2)))
     assert math.isclose(deg_free, 360.0, abs_tol=1e-6)
 
-    # Two opposite defenders at 3m reduce max contiguous gap strictly below 180 deg
     defs = np.array([[3.0, 0.0], [-3.0, 0.0]])
     deg_two, _, _ = compute_max_free_exit_sector(carrier, defs, radius=10.0, obstacle_radius=1.5)
-    assert 115.0 < deg_two < 125.0  # 180 - 2*arcsin(0.5)=120 deg exact!
     assert math.isclose(deg_two, 120.0, abs_tol=1e-4)
 
 
 def test_open_forward_lanes_geometry() -> None:
     """Blocked lane is excluded while open forward teammate is counted."""
     carrier = np.array([0.0, 0.0])
-    teammates = np.array([[10.0, 0.0], [10.0, 10.0], [-5.0, 0.0]])  # blocked, open, backward
-    defs = np.array([[5.0, 0.2]])  # directly on segment to (10, 0)
+    teammates = np.array([[10.0, 0.0], [10.0, 10.0], [-5.0, 0.0]])
+    defs = np.array([[5.0, 0.2]])
     assert compute_open_forward_lanes(carrier, teammates, defs) == 1.0
+
+
+def test_kloppy_pure_numpy_portability() -> None:
+    """
+    Verify all core 2D geometric kernels operate strictly on pure (N, 2) NumPy
+    arrays (kloppy-style coordinate tensors) with ZERO SkillCorner metadata.
+    """
+    carrier_xy = np.array([5.0, -2.0], dtype=float)
+    def_t0 = np.array([[8.0, -2.0], [5.0, 3.0], [20.0, 10.0]], dtype=float)  # dists: 3.0m, 5.0m, ~19.2m
+    def_prev = np.array([[10.0, -2.0], [5.0, 4.5], [20.0, 10.0]], dtype=float)  # closing at 4.0 m/s and 3.0 m/s over dt=0.5s
+    teammates_t0 = np.array([[16.0, -2.0], [15.0, 6.0]], dtype=float)  # 1st blocked by def_t0[0], 2nd open
+
+    poly, v_area = compute_local_voronoi_polygon(carrier_xy, def_t0, radius=12.0, n_sides=12)
+    gap_deg, gs, ge = compute_max_free_exit_sector(carrier_xy, def_t0, radius=10.0, obstacle_radius=1.5)
+    kin = compute_defender_closing_kinematics(carrier_xy, def_t0, def_prev, dt=0.5)
+    lanes = compute_open_forward_lanes(carrier_xy, teammates_t0, def_t0)
+
+    assert len(poly) >= 3 and 0.0 < v_area < 3.0 * 144.0
+    assert 0.0 < gap_deg < 360.0 and ge > gs
+    assert math.isclose(kin["min_def_dist_t0"], 3.0, abs_tol=1e-6)
+    assert math.isclose(kin["def2_dist_t0"], 5.0, abs_tol=1e-6)
+    assert math.isclose(kin["closing_speed_1"], 4.0, abs_tol=1e-6)
+    assert math.isclose(kin["closing_speed_2"], 3.0, abs_tol=1e-6)
+    assert kin["n_def_within_5m"] == 2.0
+    assert lanes == 1.0
 
 
 def test_anti_leakage_future_frame_perturbation() -> None:
@@ -130,8 +161,10 @@ def test_anti_leakage_future_frame_perturbation() -> None:
     assert f_clean == f_pert
 
 
-def test_vif_collinearity_guard_and_groupkfold() -> None:
-    """separation_start (VIF=21.02) stays pruned; GroupKFold isolates matches strictly."""
+def test_causality_vif_and_groupkfold_guards() -> None:
+    """Retrospective ip_phase and collinear separation_start remain blocked; GroupKFold isolates matches."""
+    assert "team_in_possession_phase_type" in FORBIDDEN_POST_EVENT_COLS
+    assert "ip_phase" not in CAT_COLS
     assert "separation_start" in PRUNED_COLLINEAR_COLS
     assert "separation_start" not in NATIVE_SC_NUM
     assert "pass_outcome" in FORBIDDEN_POST_EVENT_COLS
@@ -142,8 +175,16 @@ def test_vif_collinearity_guard_and_groupkfold() -> None:
         assert set(df.iloc[tr]["match_id"]).isdisjoint(set(df.iloc[va]["match_id"]))
 
 
-def test_empirical_bayes_shrinkage_monotonicity() -> None:
-    """Small-sample player shrinks strictly more toward 0 than large-sample player."""
+def test_calibration_and_empirical_bayes_monotonicity() -> None:
+    """Verify ECE/slope calibration helpers and unclipped Empirical-Bayes shrinkage monotonicity."""
+    rng = np.random.default_rng(7)
+    p = rng.uniform(0.1, 0.9, size=2000)
+    y = rng.binomial(1, p)
+    ece = compute_ece(y, p, n_bins=10)
+    slope, intercept = compute_calibration_slope(y, p)
+    assert ece < 0.03
+    assert 0.85 < slope < 1.15 and abs(intercept) < 0.2
+
     rows = [{"player_id": 1, "y": 0.85, "p": 0.65} for _ in range(100)] + [
         {"player_id": 2, "y": 0.85, "p": 0.65} for _ in range(10)
     ]

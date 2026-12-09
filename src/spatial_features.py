@@ -1,10 +1,12 @@
 """
-Pure 2D kinematic press-resistance geometry: Sutherland-Hodgman clipped Voronoi
-escape polygons, unobstructed angular exit sectors, radial defender closing
-kinematics, ball arrival speed, and open forward passing lanes strictly t <= 0s.
+Pure 2D kinematic press-resistance geometry: Sutherland-Hodgman opponent-only
+Voronoi escape polygons clipped to canonical 105x68 m pitch bounds and a local
+tactical control circle (12-gon, R = 12 m), unobstructed angular exit sectors,
+radial defender closing kinematics, ball arrival speed, and open forward
+passing lanes strictly ex-ante (t <= 0s).
 
-All geometric primitives accept standard numpy arrays (105x68 m, attacking L->R),
-making them directly portable to kloppy TrackingDataset.
+All geometric primitives operate on pure NumPy (N, 2) coordinate arrays with
+zero SkillCorner metadata dependencies, ensuring direct portability to kloppy.
 """
 
 from __future__ import annotations
@@ -26,9 +28,13 @@ from .data_loader import (
     stream_tracking_frames,
 )
 
-# Forbidden post-event columns & collinear separation_start (VIF = 21.02 in Phase 1 audit)
+# Strictly forbidden post-event / retrospective columns
+# NOTE: team_in_possession_phase_type (ip_phase) is excluded because SkillCorner assigns
+# phase labels (e.g. 'chaotic', 78% loss rate) retrospectively over [phase_start, phase_end].
 FORBIDDEN_POST_EVENT_COLS = frozenset(
     {
+        "team_in_possession_phase_type",
+        "team_out_of_possession_phase_type",
         "duration",
         "frame_end",
         "x_end",
@@ -57,6 +63,8 @@ FORBIDDEN_POST_EVENT_COLS = frozenset(
     }
 )
 PRUNED_COLLINEAR_COLS = frozenset({"separation_start"})
+VORONOI_TACTICAL_RADIUS_M = 12.0
+VORONOI_NGON_SIDES = 12
 
 
 def _clip_polygon_halfplane(poly: np.ndarray, a: float, b: float, c: float) -> np.ndarray:
@@ -86,40 +94,47 @@ def _clip_polygon_halfplane(poly: np.ndarray, a: float, b: float, c: float) -> n
 
 def compute_local_voronoi_polygon(
     carrier_xy: np.ndarray,
-    other_xy: np.ndarray,
-    max_radius: float = 15.0,
+    opponent_xy: np.ndarray,
+    radius: float = VORONOI_TACTICAL_RADIUS_M,
+    n_sides: int = VORONOI_NGON_SIDES,
 ) -> tuple[np.ndarray, float]:
     """
-    Compute the exact clipped Voronoi escape polygon around the ball carrier
-    bounded by the canonical 105x68 m pitch and a local +/- max_radius box.
+    Compute the opponent-only Voronoi escape polygon around the ball carrier,
+    clipped via Sutherland-Hodgman to BOTH:
+      1) A local tactical control n-gon of radius R (default 12 m, 12-gon), preventing
+         isolated carriers from accumulating unbounded backward cells, and
+      2) Canonical 105 x 68 m pitch boundaries [-52.5, 52.5] x [-34.0, 34.0].
+
+    Using opponents only ensures nearby teammates offering short passes do not
+    artificially shrink the carrier's escape space.
 
     Returns (polygon_vertices [K, 2], area_m2).
     """
     cx, cy = float(carrier_xy[0]), float(carrier_xy[1])
-    xmin = max(-CANONICAL_PITCH_LENGTH / 2.0, cx - max_radius)
-    xmax = min(CANONICAL_PITCH_LENGTH / 2.0, cx + max_radius)
-    ymin = max(-CANONICAL_PITCH_WIDTH / 2.0, cy - max_radius)
-    ymax = min(CANONICAL_PITCH_WIDTH / 2.0, cy + max_radius)
-    if xmax <= xmin or ymax <= ymin:
-        return np.empty((0, 2), dtype=float), 0.0
+    angles = np.linspace(0.0, 2.0 * math.pi, int(n_sides), endpoint=False)
+    poly = np.column_stack([cx + float(radius) * np.cos(angles), cy + float(radius) * np.sin(angles)])
 
-    poly = np.array([[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]], dtype=float)
-    if len(other_xy) == 0:
-        return poly, float((xmax - xmin) * (ymax - ymin))
-
-    diffs = other_xy - carrier_xy
-    dists_sq = np.sum(diffs * diffs, axis=1)
-    mask = (dists_sq > 1e-6) & (dists_sq <= (2.0 * max_radius + 4.0) ** 2)
-    near = other_xy[mask]
-    order = np.argsort(dists_sq[mask])
-
-    for pt in near[order]:
-        a = float(pt[0] - cx)
-        b = float(pt[1] - cy)
-        c = 0.5 * (float(pt[0]) ** 2 - cx * cx + float(pt[1]) ** 2 - cy * cy)
+    # Clip to canonical 105 x 68 m pitch boundaries
+    half_l = CANONICAL_PITCH_LENGTH / 2.0
+    half_w = CANONICAL_PITCH_WIDTH / 2.0
+    for a, b, c in ((1.0, 0.0, half_l), (-1.0, 0.0, half_l), (0.0, 1.0, half_w), (0.0, -1.0, half_w)):
         poly = _clip_polygon_halfplane(poly, a, b, c)
         if len(poly) < 3:
             return np.empty((0, 2), dtype=float), 0.0
+
+    if len(opponent_xy) > 0:
+        diffs = opponent_xy - carrier_xy
+        dists_sq = np.sum(diffs * diffs, axis=1)
+        mask = (dists_sq > 1e-6) & (dists_sq <= (2.0 * float(radius) + 2.0) ** 2)
+        near = opponent_xy[mask]
+        order = np.argsort(dists_sq[mask])
+        for pt in near[order]:
+            a = float(pt[0] - cx)
+            b = float(pt[1] - cy)
+            c = 0.5 * (float(pt[0]) ** 2 - cx * cx + float(pt[1]) ** 2 - cy * cy)
+            poly = _clip_polygon_halfplane(poly, a, b, c)
+            if len(poly) < 3:
+                return np.empty((0, 2), dtype=float), 0.0
 
     x = poly[:, 0]
     y = poly[:, 1]
@@ -152,7 +167,6 @@ def compute_max_free_exit_sector(
             half = math.asin(min(0.999, obstacle_radius / max(d, obstacle_radius)))
             blocked.append((ang - half, ang + half))
 
-    # Pitch boundary barriers when carrier is pinned within boundary_margin
     if (CANONICAL_PITCH_WIDTH / 2.0) - cy < boundary_margin:
         half = math.acos(max(0.0, ((CANONICAL_PITCH_WIDTH / 2.0) - cy) / boundary_margin))
         blocked.append((math.pi / 2.0 - half, math.pi / 2.0 + half))
@@ -203,6 +217,65 @@ def compute_max_free_exit_sector(
         best_s, best_e = merged[-1][1], merged[0][0] + two_pi
 
     return float(math.degrees(best_gap)), float(best_s), float(best_e)
+
+
+def compute_defender_closing_kinematics(
+    carrier_xy: np.ndarray,
+    def_xy_t0: np.ndarray,
+    def_xy_prev: np.ndarray | None = None,
+    dt: float = 0.5,
+) -> dict[str, float]:
+    """
+    Pure NumPy kernel computing distances, local density (<=5 m, <=8 m), and
+    radial closing velocities (m/s) of the 1st and 2nd nearest defenders toward
+    the ball carrier over [t0 - dt, t0].
+
+    def_xy_prev must be row-aligned with def_xy_t0 (NaN rows permitted if missing).
+    """
+    if len(def_xy_t0) == 0:
+        return {
+            "min_def_dist_t0": np.nan,
+            "def2_dist_t0": np.nan,
+            "closing_speed_1": np.nan,
+            "closing_speed_2": np.nan,
+            "n_def_within_5m": 0.0,
+            "n_def_within_8m": 0.0,
+        }
+
+    cx, cy = float(carrier_xy[0]), float(carrier_xy[1])
+    dists = np.hypot(def_xy_t0[:, 0] - cx, def_xy_t0[:, 1] - cy)
+    order = np.argsort(dists)
+
+    def _radial_closing(idx: int) -> float:
+        if def_xy_prev is None or idx >= len(def_xy_prev):
+            return np.nan
+        prev = def_xy_prev[idx]
+        if not np.all(np.isfinite(prev)):
+            return np.nan
+        dx0, dy0 = float(def_xy_t0[idx, 0]), float(def_xy_t0[idx, 1])
+        dvx = (dx0 - float(prev[0])) / float(dt)
+        dvy = (dy0 - float(prev[1])) / float(dt)
+        return float(((cx - dx0) * dvx + (cy - dy0) * dvy) / max(float(dists[idx]), 0.2))
+
+    i1 = int(order[0])
+    d1 = float(dists[i1])
+    c1 = _radial_closing(i1)
+
+    if len(order) >= 2:
+        i2 = int(order[1])
+        d2 = float(dists[i2])
+        c2 = _radial_closing(i2)
+    else:
+        d2, c2 = np.nan, np.nan
+
+    return {
+        "min_def_dist_t0": d1,
+        "def2_dist_t0": d2,
+        "closing_speed_1": c1,
+        "closing_speed_2": c2,
+        "n_def_within_5m": float(np.sum(dists <= 5.0)),
+        "n_def_within_8m": float(np.sum(dists <= 8.0)),
+    }
 
 
 def compute_open_forward_lanes(
@@ -277,55 +350,42 @@ def extract_single_possession_features(
     else:
         ball_arrival_speed = np.nan
 
-    all_other = []
     att_pts = []
-    def_list = []
+    def_pts_t0 = []
+    def_pts_m5 = []
+    def_dets = []
     for pid, (x, y, det) in pl0.items():
         if pid == carrier_id:
             continue
-        all_other.append((x, y))
         tid = pid_to_team.get(pid)
         if tid == att_team_id:
             att_pts.append((x, y))
         elif tid is not None:
-            def_list.append((pid, x, y, det))
-
-    all_other_arr = np.array(all_other, dtype=float) if all_other else np.empty((0, 2))
-    att_arr = np.array(att_pts, dtype=float) if att_pts else np.empty((0, 2))
-    def_xy = np.array([(x, y) for _, x, y, _ in def_list], dtype=float) if def_list else np.empty((0, 2))
-
-    _, v_area = compute_local_voronoi_polygon(carrier_xy, all_other_arr, max_radius=15.0)
-    free_deg, _, _ = compute_max_free_exit_sector(carrier_xy, def_xy, radius=10.0, obstacle_radius=1.5)
-    open_lanes = compute_open_forward_lanes(carrier_xy, att_arr, def_xy)
-
-    if len(def_list) >= 1:
-        ddists = [math.hypot(x - cx0, y - cy0) for _, x, y, _ in def_list]
-        ord_d = np.argsort(ddists)
-        n_def_5 = float(sum(d <= 5.0 for d in ddists))
-        n_def_8 = float(sum(d <= 8.0 for d in ddists))
-        d1_pid, d1x, d1y, d1_det = def_list[ord_d[0]]
-        d1_dist = float(ddists[ord_d[0]])
-        if d1_pid in pl_m5:
-            dvx1 = (d1x - pl_m5[d1_pid][0]) / 0.5
-            dvy1 = (d1y - pl_m5[d1_pid][1]) / 0.5
-            closing_1 = float(((cx0 - d1x) * dvx1 + (cy0 - d1y) * dvy1) / max(d1_dist, 0.2))
-        else:
-            closing_1 = np.nan
-
-        if len(def_list) >= 2:
-            d2_pid, d2x, d2y, _ = def_list[ord_d[1]]
-            d2_dist = float(ddists[ord_d[1]])
-            if d2_pid in pl_m5:
-                dvx2 = (d2x - pl_m5[d2_pid][0]) / 0.5
-                dvy2 = (d2y - pl_m5[d2_pid][1]) / 0.5
-                closing_2 = float(((cx0 - d2x) * dvx2 + (cy0 - d2y) * dvy2) / max(d2_dist, 0.2))
+            def_pts_t0.append((x, y))
+            def_dets.append(det)
+            if pid in pl_m5:
+                def_pts_m5.append(pl_m5[pid][:2])
             else:
-                closing_2 = np.nan
-        else:
-            d2_dist, closing_2 = np.nan, np.nan
+                def_pts_m5.append((np.nan, np.nan))
+
+    att_arr = np.array(att_pts, dtype=float) if att_pts else np.empty((0, 2), dtype=float)
+    def_t0_arr = np.array(def_pts_t0, dtype=float) if def_pts_t0 else np.empty((0, 2), dtype=float)
+    def_m5_arr = np.array(def_pts_m5, dtype=float) if def_pts_m5 else np.empty((0, 2), dtype=float)
+
+    _, v_area = compute_local_voronoi_polygon(
+        carrier_xy, def_t0_arr, radius=VORONOI_TACTICAL_RADIUS_M, n_sides=VORONOI_NGON_SIDES
+    )
+    free_deg, _, _ = compute_max_free_exit_sector(carrier_xy, def_t0_arr, radius=10.0, obstacle_radius=1.5)
+    open_lanes = compute_open_forward_lanes(carrier_xy, att_arr, def_t0_arr)
+    def_kin = compute_defender_closing_kinematics(carrier_xy, def_t0_arr, def_m5_arr, dt=0.5)
+
+    if len(def_t0_arr) > 0:
+        nearest_idx = int(np.argmin(np.hypot(def_t0_arr[:, 0] - cx0, def_t0_arr[:, 1] - cy0)))
+        d1_det = bool(def_dets[nearest_idx])
     else:
-        d1_dist, d2_dist, closing_1, closing_2 = np.nan, np.nan, np.nan, np.nan
-        n_def_5, n_def_8, d1_det = 0.0, 0.0, False
+        d1_det = False
+
+    min_tm_dist = float(np.min(np.hypot(att_arr[:, 0] - cx0, att_arr[:, 1] - cy0))) if len(att_arr) > 0 else np.nan
 
     return {
         "x_start_std": cx0,
@@ -333,14 +393,10 @@ def extract_single_possession_features(
         "y_abs_start_std": abs(cy0),
         "carrier_detected": float(c_det0),
         "def1_detected": float(d1_det),
+        "min_teammate_dist_t0": min_tm_dist,
         "voronoi_escape_area": v_area,
         "max_free_exit_sector_deg": free_deg,
-        "min_def_dist_t0": d1_dist,
-        "def2_dist_t0": d2_dist,
-        "closing_speed_1": closing_1,
-        "closing_speed_2": closing_2,
-        "n_def_within_5m": n_def_5,
-        "n_def_within_8m": n_def_8,
+        **def_kin,
         "ball_arrival_speed": ball_arrival_speed,
         "carrier_speed_t0": carrier_speed,
         "carrier_vx_t0": cvx,
@@ -380,7 +436,6 @@ def extract_press_escape_features(data_dir: Path) -> tuple[pd.DataFrame, pd.Data
         dyn = load_dynamic_events(data_dir, mid)
         pp = dyn[dyn["event_type"] == "player_possession"].copy()
 
-        # Record all 5 pressure bands for empirical collapse curve
         for _, r in pp[pp["overall_pressure_start"].notna()].iterrows():
             et = str(r["end_type"])
             po = str(r["pass_outcome"])
@@ -439,6 +494,11 @@ def extract_press_escape_features(data_dir: Path) -> tuple[pd.DataFrame, pd.Data
                     or (pd.notna(net_epv) and net_epv > 0.001)
                 )
             )
+            prev_phase = (
+                str(r["current_team_in_possession_previous_phase_type"])
+                if pd.notna(r["current_team_in_possession_previous_phase_type"])
+                else "none"
+            )
 
             records.append(
                 {
@@ -455,11 +515,11 @@ def extract_press_escape_features(data_dir: Path) -> tuple[pd.DataFrame, pd.Data
                     "team_id": att_team,
                     "team_name": team_short_map.get(att_team, str(r["team_shortname"])),
                     "opp_team_name": team_short_map.get(def_team, ""),
-                    "ip_phase": str(r["team_in_possession_phase_type"]),
+                    # Strictly ex-ante categoricals (t <= 0s ONLY; retrospective ip_phase removed)
+                    "prev_ip_phase": prev_phase,
                     "start_type": str(r["start_type"]),
                     "game_state": str(r["game_state"]),
                     "overall_pressure_start": str(r["overall_pressure_start"]),
-                    # Ex-ante observable context
                     "inside_def_shape_start": float(r["inside_defensive_shape_start"] is True),
                     # Native SkillCorner ex-ante ratings (separation_start PRUNED due to VIF=21.02)
                     "overall_pressure_start_id": float(r["overall_pressure_start_id"]),
