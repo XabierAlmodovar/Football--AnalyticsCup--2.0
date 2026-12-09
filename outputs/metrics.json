@@ -1,144 +1,299 @@
 {
   "n_matches": 20,
-  "n_pressured_possessions": 8475,
-  "n_high_vhigh_possessions": 4086,
+  "n_pressured_possessions": 7971,
+  "n_high_vhigh_possessions": 3740,
   "n_unique_players": 266,
-  "n_players_ge30": 103,
-  "clean_retention_rate": 0.6612389380530973,
-  "max_vif_after_pruning": 6.185693818915423,
-  "selected_calibrator": "lgbm_sigmoid",
-  "voronoi_shap_mean_abs": 0.047027356069419775,
+  "n_players_ge30": 98,
+  "clean_retention_rate": 0.6637812068749216,
+  "team_match_counts": {
+    "Auckland FC": 7,
+    "CC Mariners": 4,
+    "Melbourne V FC": 4,
+    "Western United": 4,
+    "Adelaide United": 3,
+    "Wellington P FC": 3,
+    "Brisbane FC": 3,
+    "Melbourne City": 3,
+    "Macarthur FC": 2,
+    "Sydney FC": 2,
+    "Perth Glory": 2,
+    "Western Sydney": 2,
+    "Newcastle": 1
+  },
+  "max_vif_after_pruning": 6.114644878746444,
+  "selected_calibrator": "lgbm_group_platt",
+  "voronoi_shap_mean_abs": 0.03563533322853994,
   "voronoi_shap_direction": "+",
-  "voronoi_shap_corr": 0.5728219570751525,
-  "const_brier": 0.22410674639986944,
-  "const_logloss": 0.6404441087639241,
-  "tier1_auc": 0.5989649255358478,
-  "tier1_brier": 0.21630956141230767,
-  "tier1_ci95": {
+  "voronoi_shap_corr": 0.5593988890405506,
+  "const_brier": 0.22328370746010104,
+  "const_logloss": 0.638737498032918,
+  "tier1_xy_auc": 0.5583220732474463,
+  "tier1_xy_brier": 0.2209675832315475,
+  "tier1_xy_logloss": 0.63364632789194,
+  "tier1_xy_bss": 0.010373010439946317,
+  "tier1_xy_ece": 0.011305285817624123,
+  "tier1_xy_ci95": {
     "auc_ci95": [
-      0.5873432645066415,
-      0.6102233536257494
+      0.5458089415720799,
+      0.5721253512649235
     ],
     "brier_ci95": [
-      0.21231859991954533,
-      0.22049844554133421
+      0.21665896234577903,
+      0.22530271889003478
     ],
     "logloss_ci95": [
-      0.6148766474194535,
-      0.6323687184445764
+      0.624576140675405,
+      0.6428006973213332
     ]
   },
-  "tier2_2d_auc": 0.6493966965428236,
-  "tier2_2d_brier": 0.2093563208320667,
-  "tier2_2d_logloss": 0.6078672872541988,
-  "tier2_2d_bss": 0.06581874845250679,
-  "tier2_2d_ece": 0.01226426984904591,
-  "tier2_2d_ci95": {
+  "tier2_pure2d_auc": 0.629163928044525,
+  "tier2_pure2d_brier": 0.21202316564450072,
+  "tier2_pure2d_logloss": 0.6141233392968098,
+  "tier2_pure2d_bss": 0.050431542648997296,
+  "tier2_pure2d_ece": 0.014120207105210988,
+  "tier2_pure2d_slope": 1.077228469320172,
+  "tier2_pure2d_ci95": {
     "auc_ci95": [
-      0.6386049745428057,
-      0.6589884935056478
+      0.6196423369215612,
+      0.637469497934355
     ],
     "brier_ci95": [
-      0.2053288503624485,
-      0.213468118408923
+      0.2078703132398542,
+      0.21633483839511397
     ],
     "logloss_ci95": [
-      0.5989514081690809,
-      0.6170368466996843
+      0.6050341124907128,
+      0.623612690178676
     ]
   },
-  "tier2b_nat_lr_auc": 0.6735009277097441,
-  "tier2b_nat_lgb_auc": 0.7072011681957779,
-  "tier2b_nat_lgb_brier": 0.1927548986593714,
-  "tier3_hyb_lr_auc": 0.6900175920518532,
-  "tier3_hyb_lgb_auc": 0.7205660682733709,
-  "tier3_hyb_lgb_brier": 0.1897197882118279,
-  "tier3_hyb_lgb_logloss": 0.5611506197536066,
-  "tier3_hyb_lgb_bss": 0.1534400848722579,
-  "tier3_hyb_lgb_ece": 0.010415089877925806,
-  "tier3_hyb_lgb_slope": 1.0637277269432435,
-  "tier3_hyb_lgb_intercept": -0.04021916180631158,
+  "tier2_ctx2d_auc": 0.6450761219417936,
+  "tier2_ctx2d_brier": 0.20957676808262662,
+  "tier2b_nat_lr_auc": 0.6571436429645385,
+  "tier2b_nat_lgb_auc": 0.6701892399653593,
+  "tier2b_nat_lgb_brier": 0.20516617947053636,
+  "tier2b_nat_lgb_logloss": 0.597698232636118,
+  "tier2b_nat_lgb_bss": 0.08114128968770429,
+  "tier2b_nat_lgb_ece": 0.008168000772951163,
+  "tier2b_nat_ci95": {
+    "auc_ci95": [
+      0.6578829444460081,
+      0.6816026085501931
+    ],
+    "brier_ci95": [
+      0.20065422076843065,
+      0.2092991504822635
+    ],
+    "logloss_ci95": [
+      0.5875967451649707,
+      0.606932789676196
+    ]
+  },
+  "tier3_hyb_lr_auc": 0.6793118136401719,
+  "tier3_hyb_lgb_auc": 0.6879881211970764,
+  "tier3_hyb_lgb_brier": 0.2006843466569349,
+  "tier3_hyb_lgb_logloss": 0.5870700927874327,
+  "tier3_hyb_lgb_bss": 0.10121365799698778,
+  "tier3_hyb_lgb_ece": 0.011851220271000145,
+  "tier3_hyb_lgb_slope": 1.0322598992186645,
+  "tier3_hyb_lgb_intercept": -0.01726624637044577,
   "tier3_hyb_ci95": {
     "auc_ci95": [
-      0.7081539439165472,
-      0.7318529781935625
+      0.6772356061562994,
+      0.6986873705568852
     ],
     "brier_ci95": [
-      0.18496106699786077,
-      0.19471791746190562
+      0.19593800284624607,
+      0.20552547748359332
     ],
     "logloss_ci95": [
-      0.5499278065062806,
-      0.573009790828611
+      0.5760774718121173,
+      0.5981005883502941
     ]
+  },
+  "geometric_pressure_cohort": {
+    "n_possessions": 7356,
+    "clean_retention_rate": 0.6750951604132681,
+    "const_brier": 0.21948883757059412,
+    "tier1_xy_auc": 0.585102673072289,
+    "tier1_xy_brier": 0.21305205354195322,
+    "tier2_pure2d_auc": 0.6635058144335457,
+    "tier2_pure2d_brier": 0.2027219102672137,
+    "tier2_pure2d_bss": 0.0763907973132697,
+    "tier2_pure2d_ece": 0.005108241917918647,
+    "auc_lift": 0.0784031413612567,
+    "wilcoxon_p_2sided": 1.9073486328125e-06
   },
   "calibration_audit": {
     "raw": {
-      "auc": 0.7192975063092467,
-      "brier": 0.1901296513986542,
-      "logloss": 0.5623053663586467,
-      "ece": 0.011997678854453417,
-      "calib_slope": 1.123741416384621,
-      "calib_intercept": -0.07885647259144854
+      "auc": 0.6879862170906947,
+      "brier": 0.20070402971797308,
+      "logloss": 0.5871188375171734,
+      "ece": 0.011023729688701966,
+      "calib_slope": 1.0504469158260774,
+      "calib_intercept": -0.03208958363115697
     },
-    "sigmoid": {
-      "auc": 0.7205660682733709,
-      "brier": 0.1897197882118279,
-      "logloss": 0.5611506197536066,
-      "ece": 0.010415089877925806,
-      "calib_slope": 1.0637277269432435,
-      "calib_intercept": -0.04021916180631158
+    "group_platt": {
+      "auc": 0.6879881211970764,
+      "brier": 0.2006843466569349,
+      "logloss": 0.5870700927874327,
+      "ece": 0.011851220271000145,
+      "calib_slope": 1.0322598992186645,
+      "calib_intercept": -0.01726624637044577
     },
-    "isotonic": {
-      "auc": 0.7190933927624469,
-      "brier": 0.18991792715515982,
-      "logloss": 0.5614350970312932,
-      "ece": 0.008701394552183859,
-      "calib_slope": 0.9744881047754967,
-      "calib_intercept": 0.017034887426856556
+    "group_isotonic": {
+      "auc": 0.6868266868266869,
+      "brier": 0.20076043350168063,
+      "logloss": 0.5886070903552484,
+      "ece": 0.009985993977105248,
+      "calib_slope": 0.9762599146875612,
+      "calib_intercept": 0.018736708625727214
     }
   },
-  "wilcoxon_p_raw": {
-    "t2_2d_vs_t1": 9.5367431640625e-07,
-    "hyb_vs_const": 9.5367431640625e-07,
-    "hyb_vs_nat_lr": 0.00029277801513671875,
-    "hyb_vs_nat_lgb": 0.00035381317138671875
+  "wilcoxon_p_raw_2sided": {
+    "t2_pure2d_vs_t1_xy": 1.9073486328125e-06,
+    "hyb_vs_const": 1.9073486328125e-06,
+    "hyb_vs_nat_lr": 0.0001049041748046875,
+    "hyb_vs_nat_lgb": 5.7220458984375e-06
   },
-  "wilcoxon_p_holm": {
-    "t2_2d_vs_t1": 3.814697265625e-06,
-    "hyb_vs_const": 3.814697265625e-06,
-    "hyb_vs_nat_lr": 0.0005855560302734375,
-    "hyb_vs_nat_lgb": 0.0005855560302734375
+  "wilcoxon_p_holm_2sided": {
+    "t2_pure2d_vs_t1_xy": 7.62939453125e-06,
+    "hyb_vs_const": 7.62939453125e-06,
+    "hyb_vs_nat_lr": 0.0001049041748046875,
+    "hyb_vs_nat_lgb": 1.1444091796875e-05
   },
-  "eb_prior_m0": 148.4394286536949,
-  "eb_tau_skill_pp": 3.884752806896686,
+  "eb_estimator": "DerSimonian-Laird inverse-variance weighted",
+  "eb_prior_m0": 141.98296788682043,
+  "eb_tau_skill_pp": 3.9663628322745845,
+  "eb_dl_q_stat": 190.60626328254227,
+  "eb_m0_sensitivity": {
+    "m0_50.0": {
+      "m0": 50.0,
+      "spearman_vs_hat": 0.9970289896652192,
+      "top10_overlap": 9,
+      "top5": [
+        "A. Burke-Gilroy",
+        "R. Teague",
+        "K. Bos",
+        "B. Kraev",
+        "T. Payne"
+      ]
+    },
+    "m0_100.0": {
+      "m0": 100.0,
+      "spearman_vs_hat": 0.9991329240224673,
+      "top10_overlap": 10,
+      "top5": [
+        "R. Teague",
+        "A. Burke-Gilroy",
+        "K. Bos",
+        "L. Verstraete",
+        "B. Kraev"
+      ]
+    },
+    "m0_142.0": {
+      "m0": 141.98,
+      "spearman_vs_hat": 0.9999999999999999,
+      "top10_overlap": 10,
+      "top5": [
+        "R. Teague",
+        "A. Burke-Gilroy",
+        "K. Bos",
+        "L. Verstraete",
+        "B. Kraev"
+      ]
+    },
+    "m0_250.0": {
+      "m0": 250.0,
+      "spearman_vs_hat": 0.9994134486034336,
+      "top10_overlap": 10,
+      "top5": [
+        "R. Teague",
+        "K. Bos",
+        "A. Burke-Gilroy",
+        "L. Verstraete",
+        "B. Kraev"
+      ]
+    }
+  },
   "split_half_stability": {
-    "ge10_per_half": {
-      "k_players": 72,
-      "raw_pearson_r": 0.19278705336721857,
-      "raw_pearson_p": 0.10470003148012008,
-      "raw_spearman_rho": 0.2762557077625571,
-      "raw_spearman_p": 0.018824216983574903,
-      "eb_pearson_r": 0.20926830709309469,
-      "eb_pearson_p": 0.07769599154965523
+    "random_500_splits": {
+      "ge10_per_half": {
+        "n_splits": 500,
+        "median_k_players": 70,
+        "median_n_per_half": 25.0,
+        "spearman_brown_expected_r": 0.14971586812940574,
+        "raw_spearman_median": 0.1538951424575934,
+        "raw_spearman_iqr": [
+          0.0910296115002948,
+          0.22381408946333306
+        ],
+        "raw_pct_p_lt_05": 0.214,
+        "eb_spearman_median": 0.18893849208746,
+        "eb_spearman_iqr": [
+          0.11882706887102668,
+          0.24557359503506418
+        ],
+        "eb_pct_p_lt_05": 0.3
+      },
+      "ge15_per_half": {
+        "n_splits": 500,
+        "median_k_players": 50,
+        "median_n_per_half": 30.5,
+        "spearman_brown_expected_r": 0.1768290537533737,
+        "raw_spearman_median": 0.18933170632294122,
+        "raw_spearman_iqr": [
+          0.10347327170826585,
+          0.26943764033613415
+        ],
+        "raw_pct_p_lt_05": 0.218,
+        "eb_spearman_median": 0.2025450289536977,
+        "eb_spearman_iqr": [
+          0.12157420393068727,
+          0.27541996649660583
+        ],
+        "eb_pct_p_lt_05": 0.22
+      },
+      "ge20_per_half": {
+        "n_splits": 500,
+        "median_k_players": 32,
+        "median_n_per_half": 37.0,
+        "spearman_brown_expected_r": 0.20672358066716653,
+        "raw_spearman_median": 0.16798116117001566,
+        "raw_spearman_iqr": [
+          0.08207226692762712,
+          0.2542230522106683
+        ],
+        "raw_pct_p_lt_05": 0.092,
+        "eb_spearman_median": 0.19379255407481216,
+        "eb_spearman_iqr": [
+          0.11145908036151939,
+          0.27646349759352856
+        ],
+        "eb_pct_p_lt_05": 0.1
+      }
     },
-    "ge15_per_half": {
-      "k_players": 45,
-      "raw_pearson_r": 0.18972055090543083,
-      "raw_pearson_p": 0.21194163816937403,
-      "raw_spearman_rho": 0.17404479578392618,
-      "raw_spearman_p": 0.252861587099219,
-      "eb_pearson_r": 0.16408681460942737,
-      "eb_pearson_p": 0.2814471398544978
-    },
-    "ge20_per_half": {
-      "k_players": 30,
-      "raw_pearson_r": 0.3382241974919541,
-      "raw_pearson_p": 0.06753239722558606,
-      "raw_spearman_rho": 0.3686318131256952,
-      "raw_spearman_p": 0.045015713775380356,
-      "eb_pearson_r": 0.20866018555862095,
-      "eb_pearson_p": 0.2684878164570921
+    "alternating_split": {
+      "ge10_per_half": {
+        "k_players": 66,
+        "raw_spearman_rho": 0.17065024527711095,
+        "raw_spearman_p": 0.17070164291800086,
+        "eb_spearman_rho": 0.18238179730717047,
+        "eb_spearman_p": 0.14273243506902167
+      },
+      "ge15_per_half": {
+        "k_players": 41,
+        "raw_spearman_rho": 0.1750871080139373,
+        "raw_spearman_p": 0.2735522885519313,
+        "eb_spearman_rho": 0.16149825783972127,
+        "eb_spearman_p": 0.3130920731826154
+      },
+      "ge20_per_half": {
+        "k_players": 21,
+        "raw_spearman_rho": 0.2,
+        "raw_spearman_p": 0.3847242304314522,
+        "eb_spearman_rho": 0.18051948051948052,
+        "eb_spearman_p": 0.433594674982858
+      }
     }
   },
   "top5_proe_ge30": [
@@ -146,55 +301,60 @@
       "player_name": "R. Teague",
       "team_name": "Melbourne V FC",
       "position_group": "Midfield",
-      "n_actions": 77,
-      "obs_rate": 0.8831168831168831,
-      "exp_rate": 0.7265628931396689,
-      "eb_oe_pp": 5.347182300911109,
-      "mean_net_epv": 0.0016486842105263157,
+      "n_actions": 74,
+      "obs_rate": 0.8918918918918919,
+      "exp_rate": 0.7196685994209284,
+      "eb_oe_pp": 5.900707712068157,
+      "mean_clean_net_epv": 0.003543939393939394,
+      "mean_net_epv": 0.0010493150684931507,
       "onetouch_p30tip": 18.5
     },
     {
       "player_name": "A. Burke-Gilroy",
       "team_name": "Brisbane FC",
       "position_group": "Full Back",
-      "n_actions": 39,
-      "obs_rate": 0.9230769230769231,
-      "exp_rate": 0.7016702447295154,
-      "eb_oe_pp": 4.6067471062890935,
-      "mean_net_epv": 0.008948717948717948,
+      "n_actions": 38,
+      "obs_rate": 0.9473684210526315,
+      "exp_rate": 0.6941411285480267,
+      "eb_oe_pp": 5.346415401498458,
+      "mean_clean_net_epv": 0.010330555555555556,
+      "mean_net_epv": 0.00806578947368421,
       "onetouch_p30tip": 11.75071905986045
     },
     {
       "player_name": "K. Bos",
       "team_name": "Melbourne V FC",
       "position_group": "Full Back",
-      "n_actions": 84,
-      "obs_rate": 0.7857142857142857,
-      "exp_rate": 0.6586709308608318,
-      "eb_oe_pp": 4.591149560769874,
-      "mean_net_epv": 0.007305952380952381,
+      "n_actions": 80,
+      "obs_rate": 0.7875,
+      "exp_rate": 0.6444692405517024,
+      "eb_oe_pp": 5.154657073374127,
+      "mean_clean_net_epv": 0.008347619047619048,
+      "mean_net_epv": 0.00318125,
       "onetouch_p30tip": 9.44
     },
     {
       "player_name": "L. Verstraete",
       "team_name": "Auckland FC",
       "position_group": "Midfield",
-      "n_actions": 138,
-      "obs_rate": 0.782608695652174,
-      "exp_rate": 0.7061689493578478,
-      "eb_oe_pp": 3.682693069944065,
-      "mean_net_epv": 0.0015376811594202898,
+      "n_actions": 127,
+      "obs_rate": 0.7795275590551181,
+      "exp_rate": 0.6976949273789933,
+      "eb_oe_pp": 3.863718325556125,
+      "mean_clean_net_epv": 0.002681818181818182,
+      "mean_net_epv": -0.0036086614173228347,
       "onetouch_p30tip": 15.12
     },
     {
       "player_name": "B. Kraev",
       "team_name": "Western Sydney",
       "position_group": "Wide Attacker",
-      "n_actions": 59,
-      "obs_rate": 0.7627118644067796,
-      "exp_rate": 0.6374533131038959,
-      "eb_oe_pp": 3.5626084080705978,
-      "mean_net_epv": 0.008362711864406779,
+      "n_actions": 58,
+      "obs_rate": 0.7586206896551724,
+      "exp_rate": 0.6344316591660883,
+      "eb_oe_pp": 3.6017886145400952,
+      "mean_clean_net_epv": 0.011738636363636363,
+      "mean_net_epv": 0.0029396551724137927,
       "onetouch_p30tip": 9.39
     }
   ]

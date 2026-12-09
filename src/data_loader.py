@@ -17,6 +17,14 @@ import pandas as pd
 CANONICAL_PITCH_LENGTH = 105.0
 CANONICAL_PITCH_WIDTH = 68.0
 GHOST_PLAYER_IDS = frozenset({973077})
+SET_PIECE_START_PREFIXES = ("throw_in_", "corner_", "free_kick_", "goal_kick_")
+
+
+def is_open_play_start_type(start_type: object) -> bool:
+    """Return True if a possession start_type is open play (excluding set-piece restarts)."""
+    if start_type is None or pd.isna(start_type):
+        return False
+    return not str(start_type).startswith(SET_PIECE_START_PREFIXES)
 
 
 def resolve_data_dir(data_dir: str | Path | None = None) -> Path:

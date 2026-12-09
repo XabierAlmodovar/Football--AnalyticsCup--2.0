@@ -1,38 +1,44 @@
 [
   {
-    "player_name": "J. Randall",
-    "x_eb_oe_pp": 0.816,
-    "y_net_epv_x1000": 23.749,
-    "label": "J. Randall (+0.8 pp)"
-  },
-  {
-    "player_name": "A. Burke-Gilroy",
-    "x_eb_oe_pp": 4.607,
-    "y_net_epv_x1000": 8.949,
-    "label": "A. Burke-Gilroy (+4.6 pp)"
+    "player_name": "Z. Sapsford",
+    "x_eb_oe_pp": 1.002,
+    "y_clean_epv_x1000": 15.271,
+    "n_actions": 30,
+    "label": "Z. Sapsford (+1.0 pp)"
   },
   {
     "player_name": "B. Kraev",
-    "x_eb_oe_pp": 3.563,
-    "y_net_epv_x1000": 8.363,
+    "x_eb_oe_pp": 3.602,
+    "y_clean_epv_x1000": 11.739,
+    "n_actions": 58,
     "label": "B. Kraev (+3.6 pp)"
   },
   {
+    "player_name": "A. Burke-Gilroy",
+    "x_eb_oe_pp": 5.346,
+    "y_clean_epv_x1000": 10.331,
+    "n_actions": 38,
+    "label": "A. Burke-Gilroy (+5.3 pp)"
+  },
+  {
     "player_name": "K. Bos",
-    "x_eb_oe_pp": 4.591,
-    "y_net_epv_x1000": 7.306,
-    "label": "K. Bos (+4.6 pp)"
+    "x_eb_oe_pp": 5.155,
+    "y_clean_epv_x1000": 8.348,
+    "n_actions": 80,
+    "label": "K. Bos (+5.2 pp)"
   },
   {
     "player_name": "R. Teague",
-    "x_eb_oe_pp": 5.347,
-    "y_net_epv_x1000": 1.649,
-    "label": "R. Teague (+5.3 pp)"
+    "x_eb_oe_pp": 5.901,
+    "y_clean_epv_x1000": 3.544,
+    "n_actions": 74,
+    "label": "R. Teague (+5.9 pp)"
   },
   {
     "player_name": "L. Verstraete",
-    "x_eb_oe_pp": 3.683,
-    "y_net_epv_x1000": 1.538,
-    "label": "L. Verstraete (+3.7 pp)"
+    "x_eb_oe_pp": 3.864,
+    "y_clean_epv_x1000": 2.682,
+    "n_actions": 127,
+    "label": "L. Verstraete (+3.9 pp)"
   }
 ]
