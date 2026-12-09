@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pressescape"
+version = "0.1.0"
+description = "Open-source 2D kinematic press resistance, Voronoi escape polygons, free exit sectors, and Empirical-Bayes PROE scouting for broadcast football tracking data."
+readme = "README.md"
+license = { file = "LICENSE.md" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Xabier Almodóvar" },
+    { name = "Unai Maguregui" },
+]
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "lightgbm>=4.2",
+    "shap>=0.45",
+    "matplotlib>=3.8",
+    "mplsoccer>=1.2",
+    "pyarrow>=14.0",
+    "statsmodels>=0.14",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools]
+package-dir = { "pressescape" = "src" }
+packages = ["pressescape"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

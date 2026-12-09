@@ -1,0 +1,33 @@
+# SkillCorner raw & derived data (never commit/redistribute)
+data/
+matches/
+aggregates/
+*.parquet
+*.csv
+*.jsonl
+*.jsonl.gz
+*_match.json
+matches.json
+
+# Internal guides, technical drafts & exploratory scripts
+LEETE_ESTO.md
+LEETE ESTO.md
+TECHNICAL_REPORT.md
+EDA_REPORT.md
+stress_test*.py
+eda_*.py
+*_output.txt
+
+# Python packaging, environments & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+.DS_Store

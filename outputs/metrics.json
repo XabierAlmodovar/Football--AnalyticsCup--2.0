@@ -1,0 +1,142 @@
+{
+  "n_matches": 20,
+  "n_pressured_possessions": 8475,
+  "n_high_vhigh_possessions": 4086,
+  "n_unique_players": 266,
+  "n_players_ge30": 103,
+  "clean_retention_rate": 0.6612389380530973,
+  "max_vif_after_pruning": 4.246065380804479,
+  "winner_model": "lgbm",
+  "const_brier": 0.22410674639986944,
+  "const_logloss": 0.6404441087639241,
+  "tier1_auc": 0.7121784869791219,
+  "tier1_brier": 0.18859438859786073,
+  "tier1_ci95": {
+    "auc_ci95": [
+      0.7014867153296833,
+      0.7226652908349221
+    ],
+    "brier_ci95": [
+      0.18413530658637028,
+      0.19311606925494784
+    ],
+    "logloss_ci95": [
+      0.5529019364947807,
+      0.5728511898019407
+    ]
+  },
+  "tier2_2d_auc": 0.7408487021386675,
+  "tier2_2d_brier": 0.1830929510416667,
+  "tier2_2d_logloss": 0.5493661111291214,
+  "tier2_2d_bss": 0.18301008790258633,
+  "tier2_2d_ci95": {
+    "auc_ci95": [
+      0.7284150195584497,
+      0.7535434280118358
+    ],
+    "brier_ci95": [
+      0.17844042018833525,
+      0.18794379098083042
+    ],
+    "logloss_ci95": [
+      0.5386288394973702,
+      0.560641830561999
+    ]
+  },
+  "tier2b_nat_lr_auc": 0.7511345580643373,
+  "tier2b_nat_lgb_auc": 0.7718541962985587,
+  "tier2b_nat_lgb_brier": 0.17327175066976144,
+  "tier3_hyb_lr_auc": 0.7644038032245962,
+  "tier3_hyb_lgb_auc": 0.7817123087927194,
+  "tier3_hyb_lgb_brier": 0.17065543600745675,
+  "tier3_hyb_lgb_logloss": 0.5160125408743006,
+  "tier3_hyb_lgb_bss": 0.23850826113480994,
+  "tier3_hyb_ci95": {
+    "auc_ci95": [
+      0.7706223165197635,
+      0.7917703101284058
+    ],
+    "brier_ci95": [
+      0.16630340310813718,
+      0.17529942959869727
+    ],
+    "logloss_ci95": [
+      0.5055238820869487,
+      0.5271624172656163
+    ]
+  },
+  "hi_press_val_pres_nat_auc": 0.7200019464064471,
+  "hi_press_val_pres_hyb_auc": 0.7224097509972214,
+  "hi_press_val_pres_nat_brier": 0.20459251495831476,
+  "hi_press_val_pres_hyb_brier": 0.20451963895750724,
+  "wilcoxon_p_raw": {
+    "t2_2d_vs_t1": 1.33514404296875e-05,
+    "hyb_vs_const": 9.5367431640625e-07,
+    "hyb_vs_nat_lr": 0.0007162094116210938,
+    "hyb_vs_nat_lgb": 0.00029277801513671875
+  },
+  "wilcoxon_p_holm": {
+    "t2_2d_vs_t1": 4.00543212890625e-05,
+    "hyb_vs_const": 3.814697265625e-06,
+    "hyb_vs_nat_lr": 0.0007162094116210938,
+    "hyb_vs_nat_lgb": 0.0005855560302734375
+  },
+  "eb_prior_m0": 150.0,
+  "top5_proe_ge30": [
+    {
+      "player_name": "A. Burke-Gilroy",
+      "team_name": "Brisbane FC",
+      "position_group": "Full Back",
+      "n_actions": 39,
+      "obs_rate": 0.9230769230769231,
+      "exp_rate": 0.6831026191335182,
+      "eb_oe_pp": 4.9518507162924825,
+      "mean_net_epv": 0.008948717948717948,
+      "onetouch_p30tip": 11.75071905986045
+    },
+    {
+      "player_name": "R. Teague",
+      "team_name": "Melbourne V FC",
+      "position_group": "Midfield",
+      "n_actions": 77,
+      "obs_rate": 0.8831168831168831,
+      "exp_rate": 0.7567338530382614,
+      "eb_oe_pp": 4.287001460816688,
+      "mean_net_epv": 0.0016486842105263157,
+      "onetouch_p30tip": 18.5
+    },
+    {
+      "player_name": "K. Bos",
+      "team_name": "Melbourne V FC",
+      "position_group": "Full Back",
+      "n_actions": 84,
+      "obs_rate": 0.7857142857142857,
+      "exp_rate": 0.6771714746336542,
+      "eb_oe_pp": 3.8964086028944642,
+      "mean_net_epv": 0.007305952380952381,
+      "onetouch_p30tip": 9.44
+    },
+    {
+      "player_name": "T. Payne",
+      "team_name": "Wellington P FC",
+      "position_group": "Full Back",
+      "n_actions": 57,
+      "obs_rate": 0.7543859649122807,
+      "exp_rate": 0.651340351901388,
+      "eb_oe_pp": 2.8374878945028414,
+      "mean_net_epv": 0.0073350877192982465,
+      "onetouch_p30tip": 10.393271079649574
+    },
+    {
+      "player_name": "L. Verstraete",
+      "team_name": "Auckland FC",
+      "position_group": "Midfield",
+      "n_actions": 138,
+      "obs_rate": 0.782608695652174,
+      "exp_rate": 0.7246849107909688,
+      "eb_oe_pp": 2.7755146912660797,
+      "mean_net_epv": 0.0015376811594202898,
+      "onetouch_p30tip": 15.12
+    }
+  ]
+}

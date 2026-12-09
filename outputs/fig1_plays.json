@@ -1,0 +1,30 @@
+{
+  "escape_play": {
+    "match_id": 1925299,
+    "player_name": "J. O'Shea",
+    "team_name": "Brisbane FC",
+    "opp_team_name": "Perth Glory",
+    "period": 2,
+    "minute": 74,
+    "second": 35,
+    "x_retain": 0.35801930364698986,
+    "voronoi_escape_area": 32.07037378936237,
+    "max_free_exit_sector_deg": 101.2214569174015,
+    "closing_speed_1": 3.74716394860725,
+    "net_action_epv": 0.0089
+  },
+  "turnover_play": {
+    "match_id": 1927964,
+    "player_name": "D. Scicluna",
+    "team_name": "Western Sydney",
+    "opp_team_name": "Wellington P FC",
+    "period": 2,
+    "minute": 56,
+    "second": 45,
+    "x_retain": 0.07492705319221554,
+    "voronoi_escape_area": 31.94202224355294,
+    "max_free_exit_sector_deg": 124.89643530061767,
+    "closing_speed_1": 5.539431432129956,
+    "net_action_epv": -0.005
+  }
+}
