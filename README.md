@@ -51,6 +51,6 @@ Inverse-variance **DerSimonian-Laird** Empirical-Bayes shrinkage (`m0 = 142`, sk
 - **Press Controllers:** **R. Teague** (`+5.9 pp`, `18.5` 1-touch/30m, `+3.5` clean EPV) and **L. Verstraete** (`+3.9 pp`, `127` actions, `15.1` 1-touch/30m, `+2.7`).
 - **Progressive Escapers:** **A. Burke-Gilroy** (`+5.3 pp`, `+10.3`), **K. Bos** (`+5.2 pp`, `+8.3`), and **B. Kraev** (`+3.6 pp`, `+11.7`).
 
-*Caveat:* Across 500 random 10-vs-10 match splits (`n >= 20/half`, median `37`/half), median `PROE` `rho = 0.194` (`IQR [0.111, 0.276]`) matches Spearman-Brown reliability (`0.207`), confirming recruitment needs ~15–20 matches (`~140` actions); team coverage also varies (`Auckland FC = 7` vs `Newcastle = 1`).
+*Caveat:* Across 500 random 10-vs-10 match splits (`n >= 20/half`, median `37`/half), median `PROE` `rho = 0.194` (`IQR [0.111, 0.276]`) matches expected split-half reliability (`ICC = 0.207`), confirming recruitment needs ~15–20 matches (`~140` actions); team coverage also varies (`Auckland FC = 7` vs `Newcastle = 1`).
 
 MIT-licensed **`pressescape`** includes a duck-typed `kloppy` Frame adapter (`extract_frame_kinematics_from_kloppy`) and **14 `pytest` tests**. Run `pip install -e .`, `pytest -v`, and `python run_pipeline.py --data-dir "../opendata"`.

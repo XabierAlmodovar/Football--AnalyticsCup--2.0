@@ -50,15 +50,16 @@ def _to_canonical_ltr(
     pitch_width: float,
     coordinate_system: str,
     attacking_left_to_right: bool,
+    y_top_to_bottom: bool = True,
 ) -> tuple[float, float] | None:
     """Convert unit [0, 1] or centered metric coordinates into canonical 105x68 m L->R."""
     if xy is None:
         return None
     x, y = xy
     if coordinate_system == "unit":
-        # kloppy unit coordinates: x in [0, 1], y in [0, 1] (top-to-bottom or bottom-to-top)
+        # kloppy default unit coordinates: x in [0, 1] L->R, y in [0, 1] top-to-bottom (y=0 top, y=1 bottom)
         x_m = (x - 0.5) * CANONICAL_PITCH_LENGTH
-        y_m = (y - 0.5) * CANONICAL_PITCH_WIDTH
+        y_m = (0.5 - y) * CANONICAL_PITCH_WIDTH if y_top_to_bottom else (y - 0.5) * CANONICAL_PITCH_WIDTH
     elif coordinate_system == "centered":
         x_m = x * (CANONICAL_PITCH_LENGTH / float(pitch_length))
         y_m = y * (CANONICAL_PITCH_WIDTH / float(pitch_width))
@@ -108,10 +109,12 @@ def extract_frame_kinematics_from_kloppy(
     ball_m3_frame: Any | None = None,
     ball_m1_frame: Any | None = None,
     ball_dt: float = 0.2,
+    ball_m1_offset: float = 0.1,
     pitch_length: float = CANONICAL_PITCH_LENGTH,
     pitch_width: float = CANONICAL_PITCH_WIDTH,
     coordinate_system: str = "centered",
     attacking_left_to_right: bool = True,
+    y_top_to_bottom: bool = True,
     voronoi_radius: float = VORONOI_TACTICAL_RADIUS_M,
     voronoi_n_sides: int = VORONOI_NGON_SIDES,
     exit_radius: float = 10.0,
@@ -131,11 +134,19 @@ def extract_frame_kinematics_from_kloppy(
     ball_m3_frame, ball_m1_frame : kloppy Frame | None
         Strictly pre-impact frames (default t0 - 0.3 s and t0 - 0.1 s, ball_dt = 0.2 s)
         for pre-impact incoming ball speed. Falls back to [prev_frame, ball_m1_frame]
-        if ball_m3_frame is absent.
+        over exact elapsed time `dt - ball_m1_offset` if ball_m3_frame is absent.
+    ball_m1_offset : float
+        Time offset (seconds) of `ball_m1_frame` prior to `t0` (default 0.1 s), used
+        to compute exact elapsed time `dt - ball_m1_offset` in the fallback window.
     coordinate_system : {'centered', 'unit'}
         'centered' for [-L/2, L/2] x [-W/2, W/2] meters, or 'unit' for kloppy [0, 1] coords.
     attacking_left_to_right : bool
         If False, coordinates are rotated 180 deg so attacking direction is +x.
+    y_top_to_bottom : bool
+        Only used when `coordinate_system='unit'`. When True (default, matching kloppy's
+        `KloppyCoordinateSystem` where y=0 is the top touchline and y=1 is the bottom),
+        maps `y_m = (0.5 - y) * 68.0` into SkillCorner canonical y (+34 top, -34 bottom).
+        Set False for bottom-to-top unit feeds (`y_m = (y - 0.5) * 68.0`).
     """
     pl0_raw = _iter_frame_players(frame)
     if carrier_id not in pl0_raw:
@@ -143,7 +154,7 @@ def extract_frame_kinematics_from_kloppy(
 
     att_team_id, carrier_raw_xy = pl0_raw[carrier_id]
     carrier_xy_t = _to_canonical_ltr(
-        carrier_raw_xy, pitch_length, pitch_width, coordinate_system, attacking_left_to_right
+        carrier_raw_xy, pitch_length, pitch_width, coordinate_system, attacking_left_to_right, y_top_to_bottom
     )
     assert carrier_xy_t is not None
     carrier_xy = np.array(carrier_xy_t, dtype=float)
@@ -151,7 +162,12 @@ def extract_frame_kinematics_from_kloppy(
     pl_prev_raw = _iter_frame_players(prev_frame) if prev_frame is not None else {}
     if carrier_id in pl_prev_raw:
         c_prev_t = _to_canonical_ltr(
-            pl_prev_raw[carrier_id][1], pitch_length, pitch_width, coordinate_system, attacking_left_to_right
+            pl_prev_raw[carrier_id][1],
+            pitch_length,
+            pitch_width,
+            coordinate_system,
+            attacking_left_to_right,
+            y_top_to_bottom,
         )
         carrier_xy_prev = np.array(c_prev_t, dtype=float) if c_prev_t is not None else None
     else:
@@ -172,6 +188,7 @@ def extract_frame_kinematics_from_kloppy(
             pitch_width,
             coordinate_system,
             attacking_left_to_right,
+            y_top_to_bottom,
         )
         if ball_m1_frame is not None
         else None
@@ -183,6 +200,7 @@ def extract_frame_kinematics_from_kloppy(
             pitch_width,
             coordinate_system,
             attacking_left_to_right,
+            y_top_to_bottom,
         )
         if ball_m3_frame is not None
         else None
@@ -194,14 +212,16 @@ def extract_frame_kinematics_from_kloppy(
             pitch_width,
             coordinate_system,
             attacking_left_to_right,
+            y_top_to_bottom,
         )
         if prev_frame is not None
         else None
     )
+    fallback_dt = float(dt) - float(ball_m1_offset)
     if b_m1 is not None and b_m3 is not None:
         ball_arrival_speed = math.hypot(b_m1[0] - b_m3[0], b_m1[1] - b_m3[1]) / float(ball_dt)
-    elif b_m1 is not None and b_prev is not None and float(dt) > 0.1:
-        ball_arrival_speed = math.hypot(b_m1[0] - b_prev[0], b_m1[1] - b_prev[1]) / max(float(dt) - 0.1, 0.1)
+    elif b_m1 is not None and b_prev is not None and fallback_dt > 1e-6:
+        ball_arrival_speed = math.hypot(b_m1[0] - b_prev[0], b_m1[1] - b_prev[1]) / fallback_dt
     else:
         ball_arrival_speed = np.nan
 
@@ -211,7 +231,9 @@ def extract_frame_kinematics_from_kloppy(
     for pid, (tid, raw_xy) in pl0_raw.items():
         if pid == carrier_id:
             continue
-        xy_c = _to_canonical_ltr(raw_xy, pitch_length, pitch_width, coordinate_system, attacking_left_to_right)
+        xy_c = _to_canonical_ltr(
+            raw_xy, pitch_length, pitch_width, coordinate_system, attacking_left_to_right, y_top_to_bottom
+        )
         if xy_c is None:
             continue
         if tid == att_team_id:
@@ -220,7 +242,12 @@ def extract_frame_kinematics_from_kloppy(
             def_pts_t0.append(xy_c)
             if pid in pl_prev_raw:
                 pxy = _to_canonical_ltr(
-                    pl_prev_raw[pid][1], pitch_length, pitch_width, coordinate_system, attacking_left_to_right
+                    pl_prev_raw[pid][1],
+                    pitch_length,
+                    pitch_width,
+                    coordinate_system,
+                    attacking_left_to_right,
+                    y_top_to_bottom,
                 )
                 def_pts_prev.append(pxy if pxy is not None else (np.nan, np.nan))
             else:

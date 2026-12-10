@@ -107,6 +107,23 @@ def _select_contrast_receptions(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]
     return play_high, play_low
 
 
+def _point_to_segment_dist(
+    pt: tuple[float, float],
+    seg_a: tuple[float, float],
+    seg_b: tuple[float, float],
+) -> float:
+    """Euclidean distance from point `pt` to finite line segment `seg_a -> seg_b`."""
+    px, py = pt
+    ax, ay = seg_a
+    bx, by = seg_b
+    vx, vy = bx - ax, by - ay
+    seg_len_sq = vx * vx + vy * vy
+    if seg_len_sq <= 1e-12:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / seg_len_sq))
+    return math.hypot(px - (ax + t * vx), py - (ay + t * vy))
+
+
 def _choose_clear_callout_pos(
     anchor: tuple[float, float],
     obstacles: list[tuple[float, float]],
@@ -115,11 +132,19 @@ def _choose_clear_callout_pos(
     prefer_upper: bool = True,
     box_half_w: float = 9.5,
     box_half_h: float = 2.6,
+    leader_clearance_m: float = 2.2,
+    player_obstacles: list[tuple[float, float]] | None = None,
 ) -> tuple[float, float]:
-    """Select callout text center inside zoomed viewport maximizing clearance to all players."""
+    """Select callout text center maximizing box clearance and penalizing leader-line crossings."""
     ax0, ay0 = anchor
     x_lo, x_hi = xlim[0] + box_half_w + 1.0, xlim[1] - box_half_w - 1.0
     y_lo, y_hi = ylim[0] + box_half_h + 1.2, ylim[1] - box_half_h - 2.6
+
+    seg_check_pts = [
+        pt
+        for pt in (player_obstacles if player_obstacles is not None else obstacles)
+        if math.hypot(pt[0] - ax0, pt[1] - ay0) > 0.35
+    ]
 
     dy_signs = [1.0, -1.0] if prefer_upper else [-1.0, 1.0]
     best_pt = (float(np.clip(ax0, x_lo, x_hi)), float(np.clip(ay0 + 9.0 * dy_signs[0], y_lo, y_hi)))
@@ -140,10 +165,16 @@ def _choose_clear_callout_pos(
                     d_rect = math.hypot(nx, ny)
                     if d_rect < min_clear:
                         min_clear = d_rect
+                # Penalize any candidate whose leader line (anchor -> callout) passes < 2.2 m from another player
+                leader_penalty = 0.0
+                for px, py in seg_check_pts:
+                    d_seg = _point_to_segment_dist((px, py), (ax0, ay0), (cx, cy))
+                    if d_seg < leader_clearance_m:
+                        leader_penalty += 12.0 * (leader_clearance_m - d_seg)
                 # Slight preference for preferred hemisphere and moderate leader length
                 dist_anchor = math.hypot(cx - ax0, cy - ay0)
                 hemi_bonus = 1.2 if (dy_s == dy_signs[0]) else 0.0
-                score = min_clear + hemi_bonus - 0.06 * dist_anchor
+                score = min_clear + hemi_bonus - 0.06 * dist_anchor - leader_penalty
                 if score > best_score:
                     best_score = score
                     best_pt = (cx, cy)
@@ -320,7 +351,14 @@ def _plot_single_escape_panel(
     obstacles = list(visible_players) + [(zx_hi - 9.0, zy_hi - 2.0)]
 
     ctx, cty = _choose_clear_callout_pos(
-        (cx0, cy0), obstacles, (zx_lo, zx_hi), (zy_lo, zy_hi), prefer_upper=(cy0 < (zy_lo + zy_hi) / 2.0), box_half_w=8.5, box_half_h=2.4
+        (cx0, cy0),
+        obstacles,
+        (zx_lo, zx_hi),
+        (zy_lo, zy_hi),
+        prefer_upper=(cy0 < (zy_lo + zy_hi) / 2.0),
+        box_half_w=8.5,
+        box_half_h=2.4,
+        player_obstacles=visible_players,
     )
     ax.annotate(
         f"Carrier: {play['player_name']}",
@@ -344,7 +382,14 @@ def _plot_single_escape_panel(
         closer1_dist = math.hypot(d1x - cx0, d1y - cy0)
         obs2 = obstacles + [(ctx, cty), (ctx - 6.0, cty), (ctx + 6.0, cty)]
         dtx, dty = _choose_clear_callout_pos(
-            (d1x, d1y), obs2, (zx_lo, zx_hi), (zy_lo, zy_hi), prefer_upper=(cty < cy0), box_half_w=12.0, box_half_h=2.5
+            (d1x, d1y),
+            obs2,
+            (zx_lo, zx_hi),
+            (zy_lo, zy_hi),
+            prefer_upper=(cty < cy0),
+            box_half_w=12.0,
+            box_half_h=2.5,
+            player_obstacles=visible_players,
         )
         ax.annotate(
             f"Closer 1: {closer1_name} ({closer1_dist:.1f} m, {play['closing_speed_1']:+.1f} m/s rel.)",
@@ -604,13 +649,13 @@ def plot_fig2_shap_and_scouting(
     ax2.set_xlim(x_min - 0.14 * x_span, x_max + 0.60 * x_span)
     ax2.set_ylim(y_min - 0.18 * y_span, y_max + 0.22 * y_span)
 
-    # Label the horizontal median line cleanly below the line on the open far-right margin
+    # Label the horizontal median line cleanly ABOVE the line in the open gap on the far-right margin
     ax2.text(
         x_max + 0.58 * x_span,
-        med_epv - 0.018 * y_span,
+        med_epv + 0.012 * y_span,
         f"Median = {med_epv:+.1f}",
         ha="right",
-        va="top",
+        va="bottom",
         fontsize=7.3,
         fontweight="bold",
         color=OI_GRAY,
@@ -618,7 +663,12 @@ def plot_fig2_shap_and_scouting(
         zorder=5,
     )
 
-    y_slots = np.linspace(y_max - 0.06 * y_span, y_min + 0.22 * y_span, len(to_label))
+    y_slots = np.linspace(y_max - 0.04 * y_span, y_min + 0.14 * y_span, len(to_label))
+    # Keep callout boxes clearly separated from the horizontal Median = +6.8 dotted line
+    median_guard = 0.072 * y_span
+    for idx in range(len(y_slots)):
+        if abs(y_slots[idx] - med_epv) < median_guard:
+            y_slots[idx] = med_epv + (median_guard if y_slots[idx] >= med_epv else -median_guard)
     label_audit = []
     for (_, row), y_slot in zip(to_label.iterrows(), y_slots):
         x0 = float(row["eb_oe_pp"])

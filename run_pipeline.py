@@ -56,7 +56,7 @@ def main() -> None:
     if gp:
         print(
             f"      Geometric-only (<=5m, N={gp['n_possessions']:,}): T1 xy AUC={gp['tier1_xy_auc']:.4f} -> "
-            f"T2 Pure 2D AUC={gp['tier2_pure2d_auc']:.4f} (+{gp['auc_lift']:.4f}, Holm/Wilcoxon p={gp['wilcoxon_p_2sided']:.3e})"
+            f"T2 Pure 2D AUC={gp['tier2_pure2d_auc']:.4f} (+{gp['auc_lift']:.4f}, Wilcoxon p={gp['wilcoxon_p_2sided']:.3e})"
         )
     print(
         f"      Voronoi SHAP: mean|SHAP|={m['voronoi_shap_mean_abs']:.4f} ({m['voronoi_shap_direction']}, "

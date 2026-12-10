@@ -195,7 +195,7 @@ def test_honest_net_action_epv_penalizes_turnovers() -> None:
 
 
 def test_kloppy_adapter_with_mock_kloppy_frame() -> None:
-    """Verify duck-typed kloppy Frame adapter works identically on centered & unit coordinates."""
+    """Verify duck-typed kloppy Frame adapter across centered, unit (top/bottom y), R->L, players_data, and fallback dt."""
     @dataclass(frozen=True)
     class MockTeam:
         team_id: str
@@ -210,9 +210,18 @@ def test_kloppy_adapter_with_mock_kloppy_frame() -> None:
         x: float
         y: float
 
+    @dataclass(frozen=True)
+    class MockPlayerState:
+        coordinates: MockPoint
+
     @dataclass
     class MockKloppyFrame:
         players_coordinates: dict
+        ball_coordinates: MockPoint
+
+    @dataclass
+    class MockKloppyDataFrame:
+        players_data: dict
         ball_coordinates: MockPoint
 
     home, away = MockTeam("H"), MockTeam("A")
@@ -220,6 +229,11 @@ def test_kloppy_adapter_with_mock_kloppy_frame() -> None:
     p_tm = MockPlayer("t1", home)
     p_d1 = MockPlayer("d1", away)
     p_d2 = MockPlayer("d2", away)
+
+    def to_unit(x: float, y: float, y_top_to_bottom: bool = True) -> MockPoint:
+        ux = x / CANONICAL_PITCH_LENGTH + 0.5
+        uy = (0.5 - y / CANONICAL_PITCH_WIDTH) if y_top_to_bottom else (y / CANONICAL_PITCH_WIDTH + 0.5)
+        return MockPoint(ux, uy)
 
     f_prev = MockKloppyFrame(
         players_coordinates={
@@ -242,7 +256,7 @@ def test_kloppy_adapter_with_mock_kloppy_frame() -> None:
         ball_coordinates=MockPoint(5.0, -2.0),
     )
 
-    feats = extract_frame_kinematics_from_kloppy(
+    feats_centered = extract_frame_kinematics_from_kloppy(
         frame=f_t0,
         carrier_id="c1",
         prev_frame=f_prev,
@@ -253,13 +267,81 @@ def test_kloppy_adapter_with_mock_kloppy_frame() -> None:
         coordinate_system="centered",
         attacking_left_to_right=True,
     )
-    assert math.isclose(feats["min_def_dist_t0"], 3.0, abs_tol=1e-6)
+    assert math.isclose(feats_centered["min_def_dist_t0"], 3.0, abs_tol=1e-6)
+    assert math.isclose(feats_centered["def2_dist_t0"], 5.0, abs_tol=1e-6)
+    assert feats_centered["n_def_within_5m"] == 2.0
     # dist_prev = |10 - 4| = 6.0 m -> dist_t0 = |8 - 5| = 3.0 m over 0.5 s => +6.0 m/s relative closing
-    assert math.isclose(feats["closing_speed_1"], 6.0, abs_tol=1e-6)
+    assert math.isclose(feats_centered["closing_speed_1"], 6.0, abs_tol=1e-6)
     # Pre-impact ball speed over [-0.3, -0.1]: (3.4 - 1.0) / 0.2 = 12.0 m/s
-    assert math.isclose(feats["ball_arrival_speed"], 12.0, abs_tol=1e-6)
-    assert feats["open_fwd_lanes_t0"] == 1.0
-    assert 0.0 < feats["voronoi_escape_area"] < 3.0 * 144.0
+    assert math.isclose(feats_centered["ball_arrival_speed"], 12.0, abs_tol=1e-6)
+    assert feats_centered["open_fwd_lanes_t0"] == 1.0
+    assert 0.0 < feats_centered["voronoi_escape_area"] < 3.0 * 144.0
+
+    # Unit [0, 1] top-to-bottom L->R via players_coordinates must match centered identically
+    fu_prev = MockKloppyFrame(
+        players_coordinates={k: to_unit(v.x, v.y, True) for k, v in f_prev.players_coordinates.items()},
+        ball_coordinates=to_unit(f_prev.ball_coordinates.x, f_prev.ball_coordinates.y, True),
+    )
+    fu_m3 = MockKloppyFrame(players_coordinates={}, ball_coordinates=to_unit(1.0, -2.0, True))
+    fu_m1 = MockKloppyFrame(players_coordinates={}, ball_coordinates=to_unit(3.4, -2.0, True))
+    fu_t0 = MockKloppyFrame(
+        players_coordinates={k: to_unit(v.x, v.y, True) for k, v in f_t0.players_coordinates.items()},
+        ball_coordinates=to_unit(5.0, -2.0, True),
+    )
+    feats_unit_ltr = extract_frame_kinematics_from_kloppy(
+        frame=fu_t0,
+        carrier_id="c1",
+        prev_frame=fu_prev,
+        dt=0.5,
+        ball_m3_frame=fu_m3,
+        ball_m1_frame=fu_m1,
+        ball_dt=0.2,
+        coordinate_system="unit",
+        attacking_left_to_right=True,
+        y_top_to_bottom=True,
+    )
+    for k, v in feats_centered.items():
+        assert math.isclose(feats_unit_ltr[k], v, abs_tol=1e-9), f"Mismatch in unit L->R for {k}"
+
+    # Unit [0, 1] R->L (rotated 180 deg) via players_data (with .coordinates) must match centered identically
+    fd_prev = MockKloppyDataFrame(
+        players_data={k: MockPlayerState(to_unit(-v.x, -v.y, True)) for k, v in f_prev.players_coordinates.items()},
+        ball_coordinates=to_unit(1.0, 2.0, True),
+    )
+    fd_m3 = MockKloppyDataFrame(players_data={}, ball_coordinates=to_unit(-1.0, 2.0, True))
+    fd_m1 = MockKloppyDataFrame(players_data={}, ball_coordinates=to_unit(-3.4, 2.0, True))
+    fd_t0 = MockKloppyDataFrame(
+        players_data={k: MockPlayerState(to_unit(-v.x, -v.y, True)) for k, v in f_t0.players_coordinates.items()},
+        ball_coordinates=to_unit(-5.0, 2.0, True),
+    )
+    feats_unit_rl_data = extract_frame_kinematics_from_kloppy(
+        frame=fd_t0,
+        carrier_id="c1",
+        prev_frame=fd_prev,
+        dt=0.5,
+        ball_m3_frame=fd_m3,
+        ball_m1_frame=fd_m1,
+        ball_dt=0.2,
+        coordinate_system="unit",
+        attacking_left_to_right=False,
+        y_top_to_bottom=True,
+    )
+    for k, v in feats_centered.items():
+        assert math.isclose(feats_unit_rl_data[k], v, abs_tol=1e-9), f"Mismatch in unit R->L players_data for {k}"
+
+    # Fallback ball speed when ball_m3_frame is None uses exact dt - ball_m1_offset
+    feats_fb = extract_frame_kinematics_from_kloppy(
+        frame=f_t0,
+        carrier_id="c1",
+        prev_frame=f_prev,
+        dt=0.5,
+        ball_m3_frame=None,
+        ball_m1_frame=f_m1,
+        ball_m1_offset=0.1,
+        coordinate_system="centered",
+        attacking_left_to_right=True,
+    )
+    assert math.isclose(feats_fb["ball_arrival_speed"], (3.4 - (-1.0)) / 0.4, abs_tol=1e-9)
 
 
 def test_anti_leakage_future_frame_and_impact_ball_perturbation() -> None:

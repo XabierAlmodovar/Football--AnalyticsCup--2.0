@@ -221,7 +221,7 @@
         "n_splits": 500,
         "median_k_players": 70,
         "median_n_per_half": 25.0,
-        "spearman_brown_expected_r": 0.14971586812940574,
+        "expected_split_half_icc": 0.14971586812940574,
         "raw_spearman_median": 0.1538951424575934,
         "raw_spearman_iqr": [
           0.0910296115002948,
@@ -239,7 +239,7 @@
         "n_splits": 500,
         "median_k_players": 50,
         "median_n_per_half": 30.5,
-        "spearman_brown_expected_r": 0.1768290537533737,
+        "expected_split_half_icc": 0.1768290537533737,
         "raw_spearman_median": 0.18933170632294122,
         "raw_spearman_iqr": [
           0.10347327170826585,
@@ -257,7 +257,7 @@
         "n_splits": 500,
         "median_k_players": 32,
         "median_n_per_half": 37.0,
-        "spearman_brown_expected_r": 0.20672358066716653,
+        "expected_split_half_icc": 0.20672358066716653,
         "raw_spearman_median": 0.16798116117001566,
         "raw_spearman_iqr": [
           0.08207226692762712,

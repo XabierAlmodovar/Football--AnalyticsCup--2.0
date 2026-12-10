@@ -332,8 +332,8 @@ def compute_defender_closing_kinematics(
         "def2_dist_t0": d2,
         "closing_speed_1": c1,
         "closing_speed_2": c2,
-        "n_def_within_5m": float(np.sum(dists <= 5.0)),
-        "n_def_within_8m": float(np.sum(dists <= 8.0)),
+        "n_def_within_5m": float(np.sum(dists <= 5.0 + 1e-9)),
+        "n_def_within_8m": float(np.sum(dists <= 8.0 + 1e-9)),
     }
 
 

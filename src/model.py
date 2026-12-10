@@ -5,7 +5,7 @@ kloppy-pure Tier 2 and geometric-pressure <=5m validation), single-model
 inner-GroupKFold Platt/Sigmoid & Isotonic calibration audit, match-clustered
 bootstrap CIs, Holm-Bonferroni tests, unified OOF SHAP, true inverse-variance
 DerSimonian-Laird Empirical-Bayes PROE with m0 sensitivity, and 500-split
-random split-half stability + Spearman-Brown diagnostics.
+random split-half stability + expected split-half reliability (ICC) diagnostics.
 """
 
 from __future__ import annotations
@@ -431,7 +431,7 @@ def compute_split_half_stability(
     """
     Evaluate PROE split-half stability across 500 random 10-vs-10 match splits
     (median + IQR for both raw_oe and EB PROE Spearman rho) plus theoretical
-    Spearman-Brown expected reliability at median half-sample volume.
+    expected split-half reliability (ICC = n / (n + m0)) at median half-sample volume.
     """
     mids = np.array(sorted(df_out["match_id"].unique()))
     n_half = len(mids) // 2
@@ -489,12 +489,12 @@ def compute_split_half_stability(
         if len(arr) == 0:
             continue
         med_n = float(np.median(arr[:, 5]))
-        sb_expected = med_n / (med_n + m0)
+        expected_icc = med_n / (med_n + m0)
         random_summary[f"ge{th}_per_half"] = {
             "n_splits": int(len(arr)),
             "median_k_players": int(round(float(np.median(arr[:, 0])))),
             "median_n_per_half": round(med_n, 1),
-            "spearman_brown_expected_r": float(sb_expected),
+            "expected_split_half_icc": float(expected_icc),
             "raw_spearman_median": float(np.median(arr[:, 1])),
             "raw_spearman_iqr": [float(np.percentile(arr[:, 1], 25)), float(np.percentile(arr[:, 1], 75))],
             "raw_pct_p_lt_05": float(np.mean(arr[:, 2] < 0.05)),
