@@ -53,4 +53,4 @@ Inverse-variance **DerSimonian-Laird** Empirical-Bayes shrinkage (`m0 = 142`, sk
 
 *Caveat:* Across 500 random 10-vs-10 match splits (`n >= 20/half`, median `37`/half), median `PROE` `rho = 0.194` (`IQR [0.111, 0.276]`) matches expected split-half reliability (`ICC = 0.207`), confirming recruitment needs ~15–20 matches (`~140` actions); team coverage also varies (`Auckland FC = 7` vs `Newcastle = 1`).
 
-MIT-licensed **`pressescape`** includes a duck-typed `kloppy` Frame adapter (`extract_frame_kinematics_from_kloppy`) and **14 `pytest` tests**. Run `pip install -e .`, `pytest -v`, and `python run_pipeline.py --data-dir "../opendata"`.
+MIT-licensed **`pressescape`** includes a duck-typed `kloppy` Frame adapter (`extract_frame_kinematics_from_kloppy`) and **14 `pytest` tests** verified in GitHub Actions CI (`.github/workflows/ci.yml`). Run `pip install -e ".[dev]"`, `pytest -v`, and `python run_pipeline.py --data-dir "../opendata"`. [LICENSE.md](LICENSE.md).
