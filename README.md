@@ -29,13 +29,13 @@ Figure 1 contrasts two open-play pass receptions (`mplsoccer` zoom). Left (`Melb
 
 All preprocessors, single LightGBMs, and **match-grouped inner-`GroupKFold` Platt calibrators** (avoiding bagging confounds) fit inside **20-fold Leave-One-Match-Out `GroupKFold`**, evaluated via 1,000 match-clustered bootstraps and two-sided Holm-Bonferroni Wilcoxon tests.
 
-| Tier (20-Fold LOMO-CV, Open Play, N=7,971) | AUC | Brier | BSS | LogLoss | ECE |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Tier 0: Constant Baseline | 0.500 | 0.2233 | 0.0% | 0.6387 | 0.0000 |
-| Tier 1: Pure `xy` (0% SC) | 0.558 | 0.2210 | 1.0% | 0.6336 | 0.0113 |
-| Tier 2: Pure 2D (0% SC, `kloppy`) | 0.629 | 0.2120 | 5.0% | 0.6141 | 0.0141 |
-| Tier 2b: Clean Native SkillCorner | 0.670 | 0.2052 | 8.1% | 0.5977 | 0.0082 |
-| Tier 3: Hybrid (Group-Platt) | **0.688** | **0.2007** | **10.1%** | **0.5871** | **0.0119** |
+Across 20-fold LOMO-CV (open play, `N = 7,971`), performance (`AUC` / `Brier` / `BSS` / `LogLoss` / `ECE`) improves monotonically:
+
+- **Tier 0 (Constant Baseline):** `0.500` / `0.2233` / `0.0%` / `0.6387` / `0.0000`
+- **Tier 1 (Pure `xy`, 0% SC):** `0.558` / `0.2210` / `1.0%` / `0.6336` / `0.0113`
+- **Tier 2 (Pure 2D, 0% SC, `kloppy`):** `0.629` / `0.2120` / `5.0%` / `0.6141` / `0.0141`
+- **Tier 2b (Clean Native SkillCorner):** `0.670` / `0.2052` / `8.1%` / `0.5977` / `0.0082`
+- **Tier 3 (Hybrid, Group-Platt):** **`0.688`** / **`0.2007`** / **`10.1%`** / **`0.5871`** / **`0.0119`**
 
 Pure 2D kinematics (**Tier 2**, 0% SkillCorner) lift `xy` by **`+0.071` AUC** (`CI [0.620, 0.637]`, `Holm p = 7.63e-6`). Under a **100% geometric pressure filter** (`min_def_dist_t0 <= 5.0 m`, `N = 7,356`, zero SkillCorner filtering), Tier 2 jumps `0.585 -> 0.664` AUC (`+0.078`, `BSS = 7.6%`, `ECE = 0.0051`, `p = 1.91e-6`). Adding 2D kinematics to clean SkillCorner ratings (**Tier 3**, slope `1.03`, `CI [0.677, 0.699]`) beats native ratings alone on LightGBM (`+0.018` AUC, `Holm p = 1.14e-5`) and Logistic Regression (`0.657 -> 0.679`, `Holm p = 1.05e-4`).
 
