@@ -1,6 +1,6 @@
 # Escaping the Squeeze: 2D Kinematic Press Resistance in Open-Play Tracking
 
-**Authors:** Xabier Almodóvar and Unai Maguregui  
+**Authors:** Xabier Almodovar and Unai Maguregui  
 **Track:** SkillCorner × PySport Analytics Cup 2.0 (`pressescape` Package)
 
 ---
